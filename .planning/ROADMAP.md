@@ -86,8 +86,50 @@ Plans:
   3. Un diagnostic lancé depuis Internet confirme les exigences claude.ai : `401` avec `resource_metadata` sur `POST /mcp` sans jeton ; Streamable HTTP sans état de session ; PRM et AS conformes ; A record IPv4 public ; aucune redirection inter-hôtes ; endpoints d'auth sous 10 s ; DCR refusé et tout client hors claude.ai/claude.com refusé ; seules les routes MCP, OAuth et `.well-known` publiques. Une sonde externe alerte quand le connecteur devient injoignable.
   4. Un admin révoque un membre ou en promeut un autre admin (acte séparé et audité). Le jeton du membre révoqué est rejeté dès l'appel suivant, et un jeton dont l'audience ne correspond pas à l'URL canonique est refusé. Le snapshot versionné de `tools/list`, relu par un humain, ne contient aucun argument d'identifiant de membre.
   5. Spike MCP Apps : une MCP App minimale servie par le connecteur s'affiche dans claude.ai pour les deux membres, et un outil `visibility: ["app"]` y est appelable sans apparaître dans la liste vue par le modèle. Si l'essai échoue, l'échec est constaté et le repli (page d'approbation hors bande) est consigné comme décision avant la phase 5.
-**Plans**: TBD
+**Plans**: 15 plans
 **UI hint**: yes
+
+Plans:
+**Wave 1**
+- [ ] 02-01-PLAN.md — Patch de gate appliqué par l'humain : toutes les dépendances de la phase (légitimité relue), entrées knip, scripts, `ui/dist/` ignoré (vague 1)
+
+**Wave 2** *(blocked on Wave 1 completion)*
+- [ ] 02-02-PLAN.md — Traceur serveur de ressources : 401 conforme, PRM, `get_household_context` (D-16) sous l'identité du jeton relue en base, refus des jetons non conformes, transport sans état (vague 2)
+
+**Wave 3** *(blocked on Wave 2 completion)*
+- [ ] 02-03-PLAN.md — Contrat figé UI-09 : snapshot de `tools/list` comparé octet pour octet, aucun argument d'identité, relecture humaine puis `test/contract/**` protégé (vague 3)
+- [ ] 02-04-PLAN.md — Spike MCP Apps côté serveur : ressource `ui://`, outils `spike_*` derrière drapeau à deux bras (`ui.domain` calculé/absent), UI bundlée sans CDN (vague 3)
+
+**Wave 4** *(blocked on Wave 3 completion)*
+- [ ] 02-05-PLAN.md — Traceur serveur d'autorisation : RP ID tranché (D-11), `oidc-provider` embarqué, login passkey, consentement mémorisé, refresh rotatif 30/90 j (vague 4)
+
+**Wave 5** *(blocked on Wave 4 completion)*
+- [ ] 02-06-PLAN.md — Clients restreints (CIMD claude.ai/claude.com, redirect URIs exactes, DCR refusé), conformité AS, allowlist publique à deux couches (vague 5)
+
+**Wave 6** *(blocked on Wave 5 completion)*
+- [ ] 02-07-PLAN.md — Écoute d'admin séparée : bootstrap du premier admin par secret à usage unique, session d'admin par passkey, audit en ajout seul (vague 6)
+- [ ] 02-08-PLAN.md — Diagnostic de conformité versionné (douze contrôles purs, échec fermé), rejoué localement (vague 6)
+
+**Wave 7** *(blocked on Wave 6 completion)*
+- [ ] 02-09-PLAN.md — Invitations : code à usage unique pré-attribué, step-up par acte, consommation atomique dans le flux OAuth (vague 7)
+
+**Wave 8** *(blocked on Wave 7 completion)*
+- [ ] 02-10-PLAN.md — Révocation immédiate, promotion séparée et auditée, garde du dernier admin (domaine, service, SQL) (vague 8)
+
+**Wave 9** *(blocked on Wave 8 completion)*
+- [ ] 02-11-PLAN.md — Liens de rattachement, réactivation, commande de secours du serveur (vague 9)
+
+**Wave 10** *(blocked on Wave 9 completion)*
+- [ ] 02-12-PLAN.md — Image, migrations, santé interne, TLS rechargeable, Quadlet, ingress généré, runbook et ADR 0001 ; patch protégé appliqué par l'humain (vague 10)
+
+**Wave 11** *(blocked on Wave 10 completion)*
+- [ ] 02-13-PLAN.md — Mise en ligne sur kfzserver : URL définitive (D-01), Cloudflare, bootstrap réel, sonde, diagnostic contre l'instance (vague 11)
+
+**Wave 12** *(blocked on Wave 11 completion)*
+- [ ] 02-14-PLAN.md — Vérifications humaines de sortie : diagnostic depuis Internet, alerte de la sonde, deux comptes claude.ai réels (vague 12)
+
+**Wave 13** *(blocked on Wave 12 completion)*
+- [ ] 02-15-PLAN.md — Spike MCP Apps avec les deux membres et décision du canal de confirmation de la phase 5 (vague 13)
 
 ### Phase 3: Comptes cloisonnés et catégories
 **Goal:** As a membre du foyer, I want to créer et consulter depuis Claude mes comptes personnels et communs, avec leurs quotes-parts, ainsi que mes catégories, so that mes comptes personnels restent invisibles de tout autre membre, admin compris, avant que la première dépense soit saisie.
@@ -203,7 +245,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Socle et quality gate | 15/15 | Complete    | 2026-11-25 |
-| 2. Connecteur Claude et identité du foyer | 0/TBD | Not started | - |
+| 2. Connecteur Claude et identité du foyer | 0/15 | Planned | - |
 | 3. Comptes cloisonnés et catégories | 0/TBD | Not started | - |
 | 4. Saisie conversationnelle et soldes | 0/TBD | Not started | - |
 | 5. Politique d'écriture et confirmation hors modèle | 0/TBD | Not started | - |

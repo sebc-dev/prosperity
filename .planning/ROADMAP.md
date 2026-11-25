@@ -86,50 +86,70 @@ Plans:
   3. Un diagnostic lancé depuis Internet confirme les exigences claude.ai : `401` avec `resource_metadata` sur `POST /mcp` sans jeton ; Streamable HTTP sans état de session ; PRM et AS conformes ; A record IPv4 public ; aucune redirection inter-hôtes ; endpoints d'auth sous 10 s ; DCR refusé et tout client hors claude.ai/claude.com refusé ; seules les routes MCP, OAuth et `.well-known` publiques. Une sonde externe alerte quand le connecteur devient injoignable.
   4. Un admin révoque un membre ou en promeut un autre admin (acte séparé et audité). Le jeton du membre révoqué est rejeté dès l'appel suivant, et un jeton dont l'audience ne correspond pas à l'URL canonique est refusé. Le snapshot versionné de `tools/list`, relu par un humain, ne contient aucun argument d'identifiant de membre.
   5. Spike MCP Apps : une MCP App minimale servie par le connecteur s'affiche dans claude.ai pour les deux membres, et un outil `visibility: ["app"]` y est appelable sans apparaître dans la liste vue par le modèle. Si l'essai échoue, l'échec est constaté et le repli (page d'approbation hors bande) est consigné comme décision avant la phase 5.
-**Plans**: 15 plans
+**Plans**: 27 plans
 **UI hint**: yes
 
 Plans:
 **Wave 1**
-- [ ] 02-01-PLAN.md — Patch de gate appliqué par l'humain : toutes les dépendances de la phase (légitimité relue), entrées knip, scripts, `ui/dist/` ignoré (vague 1)
+- [ ] 02-01-PLAN.md — Patch de gate appliqué par l'humain : toutes les dépendances de la phase (légitimité relue), entrées knip, scripts, `ui/dist/` ignoré ; répartition humain/agent des gestes d'installation et écart pnpm 12.18.0 consigné (vague 1)
 
 **Wave 2** *(blocked on Wave 1 completion)*
-- [ ] 02-02-PLAN.md — Traceur serveur de ressources : 401 conforme, PRM, `get_household_context` (D-16) sous l'identité du jeton relue en base, refus des jetons non conformes, transport sans état (vague 2)
+- [ ] 02-02-PLAN.md — Hostname public (D-01), hôte d'admin et RP ID (D-11) tranchés en une décision, configuration complète de la phase, horloge, premier contact de Claude : 401 conforme puis PRM (vague 2)
+- [ ] 02-03-PLAN.md — Identité du foyer en base : migration 0002, principal et contexte D-16 relus dans PostgreSQL, test de dérive des tables (vague 2)
 
 **Wave 3** *(blocked on Wave 2 completion)*
-- [ ] 02-03-PLAN.md — Contrat figé UI-09 : snapshot de `tools/list` comparé octet pour octet, aucun argument d'identité, relecture humaine puis `test/contract/**` protégé (vague 3)
-- [ ] 02-04-PLAN.md — Spike MCP Apps côté serveur : ressource `ui://`, outils `spike_*` derrière drapeau à deux bras (`ui.domain` calculé/absent), UI bundlée sans CDN (vague 3)
+- [ ] 02-04-PLAN.md — Traceur serveur de ressources : `get_household_context` sous l'identité du jeton relue en base, matrice de refus des jetons, transport sans état (vague 3)
+- [ ] 02-05-PLAN.md — Cérémonie passkey contre PostgreSQL : migration 0003, défi à usage unique, authentificateur logiciel, refus aux bornes (vague 3)
 
 **Wave 4** *(blocked on Wave 3 completion)*
-- [ ] 02-05-PLAN.md — Traceur serveur d'autorisation : RP ID tranché (D-11), `oidc-provider` embarqué, login passkey, consentement mémorisé, refresh rotatif 30/90 j (vague 4)
+- [ ] 02-06-PLAN.md — Contrat D-16 complet : vue pure du domaine, filtrage par principal sur quatre membres, propriété fast-check (vague 4)
+- [ ] 02-07-PLAN.md — Contrat figé UI-09 : snapshot de `tools/list` comparé octet pour octet, aucun argument d'identité, relecture humaine puis `test/contract/**` protégé (vague 4)
+- [ ] 02-08-PLAN.md — Spike MCP Apps côté serveur : ressource `ui://`, outils `spike_*` derrière drapeau à deux bras (`ui.domain` calculé/absent), UI bundlée sans CDN (vague 4)
+- [ ] 02-09-PLAN.md — Bootstrap du premier admin au niveau application : secret à usage unique, transaction auditée, audit en ajout seul (migration 0004) (vague 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 02-06-PLAN.md — Clients restreints (CIMD claude.ai/claude.com, redirect URIs exactes, DCR refusé), conformité AS, allowlist publique à deux couches (vague 5)
+- [ ] 02-10-PLAN.md — Traceur serveur d'autorisation : `oidc-provider` embarqué, de `/authorize` au jeton par passkey et consentement, pages sûres (vague 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
-- [ ] 02-07-PLAN.md — Écoute d'admin séparée : bootstrap du premier admin par secret à usage unique, session d'admin par passkey, audit en ajout seul (vague 6)
-- [ ] 02-08-PLAN.md — Diagnostic de conformité versionné (douze contrôles purs, échec fermé), rejoué localement (vague 6)
+- [ ] 02-11-PLAN.md — Refresh rotatif 30/90 j (D-14), consentement mémorisé (D-09), passkey à chaque autorisation (D-15), scripts navigateur servis ; gate complète (vague 6)
+- [ ] 02-12-PLAN.md — Invitations au niveau application : code à usage unique haché, consommation atomique, refus sans oracle (migration 0005) (vague 6)
 
 **Wave 7** *(blocked on Wave 6 completion)*
-- [ ] 02-09-PLAN.md — Invitations : code à usage unique pré-attribué, step-up par acte, consommation atomique dans le flux OAuth (vague 7)
+- [ ] 02-13-PLAN.md — Clients restreints (CIMD claude.ai/claude.com, redirect URIs exactes, DCR refusé), conformité AS, allowlist publique à deux couches (vague 7)
+- [ ] 02-14-PLAN.md — Écoute d'admin séparée : bootstrap du premier admin par la page, séparation des écoutes, audit prouvé sous deux rôles (vague 7)
 
 **Wave 8** *(blocked on Wave 7 completion)*
-- [ ] 02-10-PLAN.md — Révocation immédiate, promotion séparée et auditée, garde du dernier admin (domaine, service, SQL) (vague 8)
+- [ ] 02-15-PLAN.md — Diagnostic de conformité versionné (douze contrôles purs, échec fermé), rejoué localement (vague 8)
+- [ ] 02-16-PLAN.md — Session d'admin par passkey et page des membres (vague 8)
 
 **Wave 9** *(blocked on Wave 8 completion)*
-- [ ] 02-11-PLAN.md — Liens de rattachement, réactivation, commande de secours du serveur (vague 9)
+- [ ] 02-17-PLAN.md — Step-up lié à l'acte et page des invitations (création, révocation) (vague 9)
 
 **Wave 10** *(blocked on Wave 9 completion)*
-- [ ] 02-12-PLAN.md — Image, migrations, santé interne, TLS rechargeable, Quadlet, ingress généré, runbook et ADR 0001 ; patch protégé appliqué par l'humain (vague 10)
+- [ ] 02-18-PLAN.md — « J'ai une invitation » : l'invité devient `member` dans le flux OAuth, refus sans oracle par HTTP (vague 10)
+- [ ] 02-19-PLAN.md — Révocation immédiate par la page d'admin et règles de promotion (vague 10)
 
 **Wave 11** *(blocked on Wave 10 completion)*
-- [ ] 02-13-PLAN.md — Mise en ligne sur kfzserver : URL définitive (D-01), Cloudflare, bootstrap réel, sonde, diagnostic contre l'instance (vague 11)
+- [ ] 02-20-PLAN.md — Promotion par la page et garde du dernier admin (domaine, service, SQL ; migration 0006) (vague 11)
+- [ ] 02-21-PLAN.md — Liens de rattachement et réactivation au niveau application (migration 0007) (vague 11)
 
 **Wave 12** *(blocked on Wave 11 completion)*
-- [ ] 02-14-PLAN.md — Vérifications humaines de sortie : diagnostic depuis Internet, alerte de la sonde, deux comptes claude.ai réels (vague 12)
+- [ ] 02-22-PLAN.md — Rattachement dans le flux OAuth, réactivation par l'admin, commande de secours du serveur (vague 12)
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 02-15-PLAN.md — Spike MCP Apps avec les deux membres et décision du canal de confirmation de la phase 5 (vague 13)
+- [ ] 02-23-PLAN.md — Image de l'app, migrations, santé interne, TLS d'admin rechargeable ; `Containerfile` appliqué par l'humain (vague 13)
+
+**Wave 14** *(blocked on Wave 13 completion)*
+- [ ] 02-24-PLAN.md — Unités Quadlet, ingress `cloudflared` généré, certificat d'admin, runbook et ADR 0001 ; patch `deploy/**` appliqué par l'humain (vague 14)
+
+**Wave 15** *(blocked on Wave 14 completion)*
+- [ ] 02-25-PLAN.md — Mise en ligne sur kfzserver : URL du plan 02-02 appliquée, Bot Fight Mode tranché (D-02), Cloudflare, bootstrap réel, sonde, diagnostic contre l'instance (vague 15)
+
+**Wave 16** *(blocked on Wave 15 completion)*
+- [ ] 02-26-PLAN.md — Vérifications humaines de sortie : diagnostic depuis Internet, alerte de la sonde, deux comptes claude.ai réels (vague 16)
+
+**Wave 17** *(blocked on Wave 16 completion)*
+- [ ] 02-27-PLAN.md — Spike MCP Apps avec les deux membres et décision du canal de confirmation de la phase 5 (vague 17)
 
 ### Phase 3: Comptes cloisonnés et catégories
 **Goal:** As a membre du foyer, I want to créer et consulter depuis Claude mes comptes personnels et communs, avec leurs quotes-parts, ainsi que mes catégories, so that mes comptes personnels restent invisibles de tout autre membre, admin compris, avant que la première dépense soit saisie.

@@ -696,22 +696,30 @@ Serveur réel sur port éphémère (Testcontainers PG de la phase 1) puis, en `f
 | A17 | Quadlet : `Secret=<nom>,type=env,target=<VAR>` et type `mount` existent | Pattern 6 | Variantes d'options |
 | A18 | `MCP_APPS_SPIKE` + second snapshot suffit à ne pas figer les outils `spike_*` | Pattern 10 | Retirer les outils du code avant la phase 3 |
 
-## Open Questions
+## Open Questions (RESOLVED)
+
+Chaque question porte sa résolution ou son renvoi explicite au plan et à la tâche qui la tranchent à l'exécution (révision des plans du 2026-11-25).
 
 1. **Nom de domaine réel et état de la zone Cloudflare**
    - Connu : le domaine est géré par `sebc-dev` ; hôtes `prosperity.<domaine>` (public) et `admin.prosperity.<domaine>` (tailnet).
    - Flou : Bot Fight Mode est-il actif ? Plan gratuit ? Autres sites sur la zone ?
    - Recommandation : trancher (a) désactiver BFM ou (b) 24 IP Access Rules /24 au premier plan de déploiement.
+   - **RESOLVED (renvoi à l'exécution)** : le hostname public, l'hôte d'admin qui en découle, le RP ID et l'autorisation de publication sont tranchés ensemble par l'humain au plan 02-02, tâche 1 (`checkpoint:decision`), avant toute tâche qui fige `resource`, `aud` ou `ui.domain` ; le hostname vit hors dépôt (`reports/deploy/public-origin.txt`, environnement de `kfzserver`). Le traitement de Bot Fight Mode (options `bfm-off` / `ip-allow-rules`) est tranché au plan 02-25, tâche 1, avant toute mise en ligne ; les deux options et les deux plages d'egress de D-02 amendé sont décrites dans le runbook du plan 02-24, tâche 1.
 2. **`kfzserver` : Podman, lingering, version de `cloudflared`, résolveur local**
    - Connu : la machine de développement (`kfzcore`) n'a ni Podman ni `cloudflared`.
    - Flou : version de Podman sur `kfzserver` (Quadlet exige ≥ 4.4 ; la stack vise 6.2.0), `loginctl enable-linger`, filtrage DNS des noms vers 100.64/10.
    - Recommandation : une tâche humaine « audit de `kfzserver` » avant le plan de déploiement.
+   - **RESOLVED (renvoi à l'exécution)** : audit humain à l'étape 1 du plan 02-25, tâche 2, selon la procédure du runbook écrite au plan 02-24, tâche 1 ; tout écart (Podman < 4.4, extensions Quadlet absentes, filtrage DNS vers 100.64/10) est consigné au SUMMARY du plan 02-25 avec son repli (split-DNS Tailscale) et reporté dans le runbook.
 3. **Le spike MCP Apps réussira-t-il sur un connecteur OAuth personnalisé ?**
    - Connu : #671 ouvert, rapports mixtes (rendu aléatoire selon les jours pour un même serveur).
    - Recommandation : prévoir deux essais espacés dans le temps ; consigner les deux.
+   - **RESOLVED (renvoi à l'exécution)** : partie serveur livrée au plan 02-08 (deux bras `computed`/`absent`) ; observation humaine en deux essais espacés et décision consignée (MCP App ou page d'approbation hors bande) au plan 02-27 (critère 5 de la roadmap).
 4. **Identifiant de client réellement utilisé par claude.ai** (CIMD hébergé vs client statique) : à lire dans les journaux du premier `/authorize` réel.
+   - **RESOLVED (renvoi à l'exécution)** : les deux voies sont acceptées par construction (CIMD restreint à `claude.ai`/`claude.com` et client statique `claude-web`, plans 02-10 et 02-13) ; le `client_id` de chaque autorisation est journalisé (plan 02-13, tâche 1) et relevé pour les deux comptes au plan 02-26, tâche 2, étape 6.
 5. **Concurrence de refresh** (M2) : surveiller les `invalid_grant` pendant la première semaine d'usage.
+   - **RESOLVED** : le comportement est fixé et testé au plan 02-11 (rotation à chaque usage, rejeu = grant révoqué, `invalid_grant` au tour suivant ; course refresh/révocation acceptée, A9, plan 02-19). La surveillance en usage réel est un suivi post-phase ouvert par le SUMMARY du plan 02-26 (tâche 2, critère d'acceptation dédié).
 6. **Types `@types/oidc-provider` 9.15.0** éligibles seulement le 2026-12-02 : un plan qui démarre avant utilise 9.13.1 (suffisant, vérifié).
+   - **RESOLVED** : `@types/oidc-provider@9.13.1` est installé au plan 02-01 (tâche 3) ; aucun plan de la phase ne dépend de 9.15.0.
 
 ## Environment Availability
 

@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 2
 current_phase_name: Connecteur Claude et identité du foyer
 status: planning
-stopped_at: Phase 01 complete, ready to plan Phase 2
-last_updated: "2026-11-25T19:14:56.960Z"
+stopped_at: Phase 2 context gathered
+last_updated: "2026-11-25T19:59:59.222Z"
 last_activity: 2026-11-25
 last_activity_desc: "Phase 01 shipped as PR #308"
-state_head: 45c4472ab13c088907fef94f8a844a4c95415991
+state_head: cb0c6113e3e65f7e3111acc8683d9283007cf81e
 progress:
   total_phases: 9
   completed_phases: 1
@@ -91,6 +91,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-25T18:30:00Z
-Stopped at: Phase 01 complete, ready to plan Phase 2
-Resume file: None
+Last session: 2026-11-25T19:59:59.131Z
+Stopped at: Phase 2 context gathered
+Resume file: .planning/phases/02-connecteur-claude-et-identit-du-foyer/02-CONTEXT.md

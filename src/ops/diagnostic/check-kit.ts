@@ -59,8 +59,13 @@ export function mcpUrlOf(ctx: Context): string {
  * borné, corps lu en entier. Toute erreur réseau ou tout dépassement de délai se propage : `runCheck`
  * en fait un `fail`.
  */
-export async function probe(ctx: Context, path: string, init: RequestInit = {}): Promise<Probe> {
-  const response = await ctx.deps.fetch(new URL(path, ctx.base).href, {
+export function probe(ctx: Context, path: string, init: RequestInit = {}): Promise<Probe> {
+  return probeUrl(ctx, new URL(path, ctx.base), init);
+}
+
+/** Comme `probe`, vers une URL absolue : réservé aux contrôles qui sortent de l'origine https (C10). */
+export async function probeUrl(ctx: Context, url: URL, init: RequestInit = {}): Promise<Probe> {
+  const response = await ctx.deps.fetch(url.href, {
     redirect: 'manual',
     signal: AbortSignal.timeout(ctx.options.timeoutMs ?? DEFAULT_TIMEOUT_MS),
     ...init,

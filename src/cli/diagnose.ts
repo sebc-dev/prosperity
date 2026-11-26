@@ -4,6 +4,7 @@ import { USAGE, parseDiagnoseArgs } from '../ops/diagnostic/args.ts';
 import { exitCodeOf, renderJson, renderTable } from '../ops/diagnostic/report.ts';
 import { runDiagnostic } from '../ops/diagnostic/run.ts';
 import type { DiagnosticDeps } from '../ops/diagnostic/types.ts';
+import { productionTlsProbe } from '../ops/diagnostic/checks-network.ts';
 import { systemClock } from '../shared/clock.ts';
 
 // Diagnostic de conformité claude.ai (D-05), lancé À LA MAIN depuis une machine hors du LAN :
@@ -16,7 +17,7 @@ const USAGE_EXIT = 2;
 const deps: DiagnosticDeps = {
   fetch: (url, init) => fetch(url, init),
   resolve4: (host) => dns.resolve4(host),
-  tlsProbe: () => Promise.reject(new Error('sonde TLS pas encore branchée')),
+  tlsProbe: productionTlsProbe,
   clock: systemClock,
 };
 

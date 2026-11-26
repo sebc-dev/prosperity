@@ -99,11 +99,14 @@ describe('diagnostic de conformité contre l application locale (D-05)', () => {
     ]);
   });
 
-  it.each(['C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C08', 'C09', 'C12'])('%s passe', (id) => {
-    const verdict = verdicts.find((found) => found.id === id);
-    expect(verdict?.detail).toBeTypeOf('string');
-    expect(verdict?.status).toBe('pass');
-  });
+  it.each(['C02', 'C03', 'C04', 'C05', 'C06', 'C07', 'C08', 'C09', 'C10', 'C12'])(
+    '%s passe',
+    (id) => {
+      const verdict = verdicts.find((found) => found.id === id);
+      expect(verdict?.detail).toBeTypeOf('string');
+      expect(verdict?.status).toBe('pass');
+    },
+  );
 
   it.each(['C01', 'C11'])('%s est sauté en mode local explicite', (id) => {
     expect(statusOf(id)).toBe('skip');

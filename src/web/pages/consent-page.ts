@@ -10,13 +10,13 @@ export interface ConsentView {
   readonly scopes: readonly string[];
 }
 
-const SCOPE_LABELS: Readonly<Record<string, string>> = {
-  'household:read': 'lire les informations du foyer',
-  'household:write': 'enregistrer des données pour le foyer',
-};
+const SCOPE_LABELS: ReadonlyMap<string, string> = new Map([
+  ['household:read', 'lire les informations du foyer'],
+  ['household:write', 'enregistrer des données pour le foyer'],
+]);
 
 function scopeItem(scope: string): SafeHtml {
-  return html`<li><code>${scope}</code> : ${SCOPE_LABELS[scope] ?? 'accès demandé'}</li>`;
+  return html`<li><code>${scope}</code> : ${SCOPE_LABELS.get(scope) ?? 'accès demandé'}</li>`;
 }
 
 /**

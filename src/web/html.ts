@@ -14,16 +14,16 @@ export class SafeHtml {
 /** Valeur interpolable : une chaîne ou un nombre (échappés), un fragment sûr ou une liste de fragments. */
 type Interpolation = string | number | SafeHtml | readonly SafeHtml[];
 
-const ESCAPES: Readonly<Record<string, string>> = {
-  '&': '&amp;',
-  '<': '&lt;',
-  '>': '&gt;',
-  '"': '&quot;',
-  "'": '&#39;',
-};
+const ESCAPES: ReadonlyMap<string, string> = new Map([
+  ['&', '&amp;'],
+  ['<', '&lt;'],
+  ['>', '&gt;'],
+  ['"', '&quot;'],
+  ["'", '&#39;'],
+]);
 
 function escapeHtml(text: string): string {
-  return text.replaceAll(/[&<>"']/g, (char) => ESCAPES[char] ?? char);
+  return text.replaceAll(/[&<>"']/g, (char) => ESCAPES.get(char) ?? char);
 }
 
 function render(value: Interpolation): string {

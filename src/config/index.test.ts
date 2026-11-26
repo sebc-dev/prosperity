@@ -68,3 +68,121 @@ describe('loadConfigFromProcess', () => {
     await expect(loadConfigFromProcess()).rejects.toThrow(/PROSPERITY_PUBLIC_ORIGIN/);
   });
 });
+
+describe('clés de cookies', () => {
+  it('refuse une clé de 31 caractères', async () => {
+    await expect(testConfig({ PROSPERITY_COOKIE_KEYS: 'k'.repeat(31) })).rejects.toThrow(
+      /PROSPERITY_COOKIE_KEYS/,
+    );
+  });
+
+  it('refuse la liste dès qu une de ses clés est trop courte', async () => {
+    const keys = `${'a'.repeat(32)},${'b'.repeat(31)}`;
+    await expect(testConfig({ PROSPERITY_COOKIE_KEYS: keys })).rejects.toThrow(
+      /PROSPERITY_COOKIE_KEYS/,
+    );
+  });
+
+  it('accepte deux clés de 32 caractères et les conserve dans l ordre', async () => {
+    const first = 'a'.repeat(32);
+    const second = 'b'.repeat(32);
+    const config = await testConfig({ PROSPERITY_COOKIE_KEYS: `${first}, ${second}` });
+    expect(config.cookieKeys).toEqual([first, second]);
+  });
+});
+
+describe('origine d admin', () => {
+  it('refuse une origine d admin en http', async () => {
+    await expect(
+      testConfig({ PROSPERITY_ADMIN_ORIGIN: 'http://admin.prosperity.test:8443' }),
+    ).rejects.toThrow(/PROSPERITY_ADMIN_ORIGIN/);
+  });
+
+  it('refuse un hôte d admin qui n a pas le RP ID pour suffixe de domaine', async () => {
+    await expect(
+      testConfig({ PROSPERITY_ADMIN_ORIGIN: 'https://admin.evil.test:8443' }),
+    ).rejects.toThrow(/PROSPERITY_ADMIN_ORIGIN/);
+  });
+
+  it('refuse un hôte qui ne fait que finir par la même chaîne que le RP ID', async () => {
+    await expect(
+      testConfig({ PROSPERITY_ADMIN_ORIGIN: 'https://adminprosperity.test:8443' }),
+    ).rejects.toThrow(/PROSPERITY_ADMIN_ORIGIN/);
+  });
+
+  it('accepte un sous-domaine du RP ID, port compris, et en dérive adminHostname', async () => {
+    const config = await testConfig({
+      PROSPERITY_ADMIN_ORIGIN: 'https://admin.prosperity.test:8443',
+    });
+    expect(config.adminOrigin).toBe('https://admin.prosperity.test:8443');
+    expect(config.adminHostname).toBe('admin.prosperity.test');
+  });
+
+  it('accepte l hôte public lui-même (le RP ID est l hôte de l origine)', async () => {
+    const config = await testConfig({ PROSPERITY_ADMIN_ORIGIN: 'https://prosperity.test:8443' });
+    expect(config.adminHostname).toBe('prosperity.test');
+  });
+});
+
+describe('secret de bootstrap', () => {
+  it('est indéfini quand la variable est absente', async () => {
+    expect((await testConfig()).bootstrapSecret).toBeUndefined();
+  });
+
+  it('refuse 31 caractères', async () => {
+    await expect(testConfig({ PROSPERITY_BOOTSTRAP_SECRET: 's'.repeat(31) })).rejects.toThrow(
+      /PROSPERITY_BOOTSTRAP_SECRET/,
+    );
+  });
+
+  it('accepte 32 caractères', async () => {
+    const secret = 's'.repeat(32);
+    expect((await testConfig({ PROSPERITY_BOOTSTRAP_SECRET: secret })).bootstrapSecret).toBe(
+      secret,
+    );
+  });
+
+  it('ne reproduit jamais la valeur refusée dans le message d erreur', async () => {
+    const secret = 'secret-trop-court-31-caracteres';
+    expect(secret).toHaveLength(31);
+    const failure = testConfig({ PROSPERITY_BOOTSTRAP_SECRET: secret });
+    await expect(failure).rejects.toThrow(/PROSPERITY_BOOTSTRAP_SECRET/);
+    await expect(failure).rejects.not.toThrow(secret);
+  });
+});
+
+describe('spike MCP Apps et écoutes', () => {
+  it('refuse une valeur de spike inconnue', async () => {
+    await expect(testConfig({ PROSPERITY_MCP_APPS_SPIKE: 'maybe' })).rejects.toThrow(
+      /PROSPERITY_MCP_APPS_SPIKE/,
+    );
+  });
+
+  it.each(['off', 'computed', 'absent'] as const)('accepte le mode de spike %s', async (mode) => {
+    expect((await testConfig({ PROSPERITY_MCP_APPS_SPIKE: mode })).mcpAppsSpike).toBe(mode);
+  });
+
+  it('applique les défauts : spike off, HTML du spike et trois écoutes', async () => {
+    const config = await testConfig();
+    expect(config.mcpAppsSpike).toBe('off');
+    expect(config.mcpAppsSpikeHtml).toBe('ui/dist/spike/index.html');
+    expect(config.publicListen).toEqual({ host: '127.0.0.1', port: 3000 });
+    expect(config.adminListen).toEqual({ host: '0.0.0.0', port: 8443 });
+    expect(config.healthListen).toEqual({ host: '127.0.0.1', port: 3001 });
+    expect(config.logLevel).toBe('silent');
+  });
+
+  it.each(['3000', 'localhost:0', 'localhost:65536', 'localhost:abc'])(
+    'refuse l écoute %s',
+    async (value) => {
+      await expect(testConfig({ PROSPERITY_PUBLIC_LISTEN: value })).rejects.toThrow(
+        /PROSPERITY_PUBLIC_LISTEN/,
+      );
+    },
+  );
+
+  it('accepte une écoute explicite', async () => {
+    const config = await testConfig({ PROSPERITY_HEALTH_LISTEN: '0.0.0.0:65535' });
+    expect(config.healthListen).toEqual({ host: '0.0.0.0', port: 65_535 });
+  });
+});

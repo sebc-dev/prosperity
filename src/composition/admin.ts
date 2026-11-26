@@ -6,10 +6,13 @@ import {
   createAdminSessionStore,
   createChallengeStore,
   createIdentityUnitOfWork,
+  createInvitationStore,
   createMemberDirectory,
+  createMemberPasskeys,
   createMemberRoster,
   createPasskeyStore,
   createSimpleWebAuthnCeremonies,
+  createStepUpStore,
 } from '../modules/identity/public.ts';
 import type { Clock } from '../shared/clock.ts';
 import { createAdminApp } from '../web/admin/admin-app.ts';
@@ -32,6 +35,17 @@ export function composeAdminApp(deps: {
   const ceremonies = createSimpleWebAuthnCeremonies({ rpId: config.rpId, rpName: RP_NAME });
   const challenges = createChallengeStore(db);
   const directory = createMemberDirectory(db);
+  const passkeys = createPasskeyStore(db);
+  const sessions = {
+    ceremonies,
+    challenges,
+    directory,
+    passkeys,
+    sessions: createAdminSessionStore(db),
+    roster: createMemberRoster(db),
+    clock,
+    adminOrigin: config.adminOrigin,
+  };
   return createAdminApp({
     config,
     logger,
@@ -44,15 +58,26 @@ export function composeAdminApp(deps: {
       bootstrapSecret: config.bootstrapSecret,
       adminOrigin: config.adminOrigin,
     },
-    sessions: {
-      ceremonies,
-      challenges,
-      directory,
-      passkeys: createPasskeyStore(db),
-      sessions: createAdminSessionStore(db),
-      roster: createMemberRoster(db),
-      clock,
-      adminOrigin: config.adminOrigin,
+    sessions,
+    acts: {
+      sessions,
+      stepUp: {
+        ceremonies,
+        passkeys,
+        memberPasskeys: createMemberPasskeys(db),
+        directory,
+        stepUps: createStepUpStore(db),
+        clock,
+        adminOrigin: config.adminOrigin,
+      },
+      invitations: {
+        ceremonies,
+        challenges,
+        directory,
+        invitations: createInvitationStore(db),
+        unitOfWork: createIdentityUnitOfWork(db),
+        clock,
+      },
     },
   });
 }

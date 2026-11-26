@@ -4,7 +4,8 @@ import type {
 } from '@simplewebauthn/server';
 import type { Clock } from '../../../shared/clock.ts';
 import type { Result } from '../../../shared/result.ts';
-import { acceptsSignCounter, challengeExpiry, passkeyState } from '../domain/passkey.ts';
+import { challengeExpiry, passkeyState } from '../domain/passkey.ts';
+import { checkAssertion } from './assertion.ts';
 import { consumeAnnouncedChallenge } from './challenge.ts';
 import type { ChallengeStore, MemberDirectory, PasskeyStore, WebAuthnCeremonies } from './ports.ts';
 
@@ -75,18 +76,14 @@ export async function finishPasskeyLogin(
   if (member === undefined) {
     return { ok: false, error: 'member-inactive' };
   }
-  const verification = await deps.ceremonies.verifyAuthentication({
+  const checked = await checkAssertion(deps, {
     response,
     expectedChallenge: challenge,
     expectedOrigin,
-    credential: passkey,
+    passkey,
   });
-  if (!verification.verified) {
-    return { ok: false, error: 'verification-failed' };
+  if (!checked.ok) {
+    return checked;
   }
-  if (!acceptsSignCounter(passkey.counter, verification.newCounter)) {
-    return { ok: false, error: 'counter-regression' };
-  }
-  await deps.passkeys.recordUse(passkey.id, verification.newCounter, now);
   return { ok: true, value: { memberId: member.id } };
 }

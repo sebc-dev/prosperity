@@ -23,6 +23,7 @@ export function renderMembersPage(nonce: string, members: readonly RosterEntry[]
 <tbody>
 ${members.map(row)}</tbody>
 </table>
+<p><a href="/invitations">Invitations</a></p>
 <button type="button" data-action="logout">Se déconnecter</button>
 <p id="error" role="alert"></p>`,
   );

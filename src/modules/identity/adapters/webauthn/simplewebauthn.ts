@@ -84,8 +84,14 @@ export function createSimpleWebAuthnCeremonies(options: {
 }): WebAuthnCeremonies {
   const { rpId, rpName } = options;
   return {
-    authenticationOptions: () =>
-      generateAuthenticationOptions({ rpID: rpId, userVerification: 'required' }),
+    authenticationOptions: (allowCredentialIds) =>
+      generateAuthenticationOptions({
+        rpID: rpId,
+        userVerification: 'required',
+        ...(allowCredentialIds === undefined
+          ? {}
+          : { allowCredentials: allowCredentialIds.map((id) => ({ id })) }),
+      }),
     verifyAuthentication: (input) => verifyAuthentication(rpId, input),
     registrationOptions: ({ memberId, userName, displayName, existingCredentialIds }) =>
       generateRegistrationOptions({

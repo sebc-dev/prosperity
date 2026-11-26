@@ -1,10 +1,8 @@
-// Script navigateur des pages d'admin (bootstrap du premier admin, connexion, déconnexion).
+// Script navigateur des pages d'admin (bootstrap du premier admin, connexion, déconnexion, invitations).
 // Servi tel quel par /assets/admin.js, sous la CSP `script-src 'self'` : pas de module, pas de CDN.
 // `SimpleWebAuthnBrowser` vient de /assets/webauthn-browser.js, chargé juste avant.
 (function () {
   'use strict';
-
-  var errorBox = document.getElementById('error');
 
   var MESSAGES = {
     invalid_secret: 'Secret d’amorçage refusé.',
@@ -15,9 +13,15 @@
     forbidden_origin: 'Cette page doit être utilisée depuis son adresse d’origine.',
     login_failed: 'Connexion refusée : la passkey n’a pas pu être vérifiée.',
     not_admin: 'Ce compte n’est pas administrateur.',
+    step_up_required: 'La vérification de votre passkey a été refusée : recommencez.',
+    forbidden: 'Opération refusée.',
+    email_taken: 'Cette étiquette d’email est déjà portée par un membre.',
+    invitation_final: 'Cette invitation est déjà utilisée ou révoquée.',
   };
 
+  // La boîte d'erreur est relue à chaque appel : la page est remplacée après une création.
   function showError(message) {
+    var errorBox = document.getElementById('error');
     if (errorBox) {
       errorBox.textContent = message;
     }
@@ -41,12 +45,20 @@
 
   // Les POST partent de cette origine : le navigateur pose `Origin` et `Sec-Fetch-Site`, que le serveur exige.
   function postJson(path, body) {
+    return post(path, body, 'json');
+  }
+
+  // `kind` : 'json' pour une réponse JSON, 'text' pour une page HTML rendue par le serveur.
+  function post(path, body, kind) {
     return fetch(path, {
       method: 'POST',
       credentials: 'same-origin',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify(body),
     }).then(function (response) {
+      if (response.ok && kind === 'text') {
+        return response.text();
+      }
       return response.json().then(
         function (data) {
           if (!response.ok) {
@@ -112,7 +124,63 @@
     });
   }
 
-  var actions = { bootstrap: bootstrap, login: login, logout: logout };
+  // Step-up : une assertion fraîche de la passkey de l'admin, liée à cet acte et à ses paramètres.
+  function stepUp(action, params) {
+    return postJson('/stepup/options', { action: action, params: params }).then(
+      function (optionsJSON) {
+        return SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: optionsJSON });
+      },
+    );
+  }
+
+  // La réponse de création est une page qui porte le code : elle remplace le corps, sans scripts
+  // (le script de cette page reste actif, ses écouteurs sont portés par le document).
+  function showPage(pageHtml) {
+    var parsed = new DOMParser().parseFromString(pageHtml, 'text/html');
+    parsed.querySelectorAll('script').forEach(function (script) {
+      script.remove();
+    });
+    document.body.replaceChildren.apply(
+      document.body,
+      Array.from(parsed.body.childNodes).map(function (node) {
+        return document.importNode(node, true);
+      }),
+    );
+  }
+
+  function createInvitation() {
+    var params = { emailLabel: valueOf('invite-email'), displayName: valueOf('invite-name') };
+    return stepUp('invitation.create', params)
+      .then(function (assertion) {
+        return post(
+          '/invitations',
+          { emailLabel: params.emailLabel, displayName: params.displayName, assertion: assertion },
+          'text',
+        );
+      })
+      .then(showPage);
+  }
+
+  function revokeInvitation(button) {
+    var id = button.getAttribute('data-id') || '';
+    return stepUp('invitation.revoke', { invitationId: id })
+      .then(function (assertion) {
+        return postJson('/invitations/' + encodeURIComponent(id) + '/revoke', {
+          assertion: assertion,
+        });
+      })
+      .then(function () {
+        location.assign('/invitations');
+      });
+  }
+
+  var actions = {
+    bootstrap: bootstrap,
+    login: login,
+    logout: logout,
+    'create-invitation': createInvitation,
+    'revoke-invitation': revokeInvitation,
+  };
 
   document.addEventListener('click', function (event) {
     var button =
@@ -124,7 +192,7 @@
     var run = actions[name];
     showError('');
     setBusy(true);
-    run().catch(function (error) {
+    run(button).catch(function (error) {
       setBusy(false);
       showError(
         error && error.name === 'NotAllowedError'

@@ -1,5 +1,7 @@
 import type { AddressInfo } from 'node:net';
+import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
 import type { Kysely } from 'kysely';
+import { z } from 'zod';
 import { createLogger } from '../../src/composition/logger.ts';
 import { composeAdminApp } from '../../src/composition/admin.ts';
 import type { Config } from '../../src/config/index.ts';
@@ -7,6 +9,7 @@ import { fixedClock } from '../../src/shared/clock.ts';
 import type { FixedClock } from '../../src/shared/clock.ts';
 import { send } from './http.ts';
 import type { TestResponse } from './http.ts';
+import type { VirtualAuthenticator } from './virtual-authenticator.ts';
 
 /** Application d'admin démarrée en HTTP local sur un port éphémère de `127.0.0.1`. */
 export interface RunningAdminApp {
@@ -110,4 +113,59 @@ export function adminClient(
         body: JSON.stringify(body),
       }),
   };
+}
+
+const Challenge = z.object({ challenge: z.string() });
+
+/** Nom du cookie de session d'admin (plan 02-16). */
+const ADMIN_COOKIE = '__Host-prosperity_admin';
+
+/** Admin connecté vu par un test : son client, son cookie de session et sa passkey logicielle. */
+export interface AdminSession {
+  readonly client: AdminClient;
+  /** Valeur `nom=jeton` à renvoyer dans l'en-tête `Cookie`. */
+  readonly cookie: string;
+  readonly authenticator: VirtualAuthenticator;
+}
+
+/** Connexion par passkey : options, assertion, vérification ; rend la session ou lève. */
+export async function adminLogin(
+  client: AdminClient,
+  authenticator: VirtualAuthenticator,
+): Promise<AdminSession> {
+  const options = await client.post('/login/options', {});
+  const verified = await client.post(
+    '/login/verify',
+    authenticator.authenticate(Challenge.parse(JSON.parse(options.text))),
+  );
+  const header = verified.headers['set-cookie'];
+  const line = (Array.isArray(header) ? header : [header]).find(
+    (candidate) => candidate?.startsWith(`${ADMIN_COOKIE}=`) === true,
+  );
+  const cookie = line?.split(';')[0];
+  if (verified.status !== 200 || cookie === undefined) {
+    throw new Error(`connexion d admin refusée (${String(verified.status)})`);
+  }
+  return { client, cookie, authenticator };
+}
+
+/**
+ * Cérémonie de step-up d'un navigateur : demande les options de l'acte (`action`, `params`) avec la
+ * session, puis répond au défi avec la passkey logicielle de l'admin. Rend l'assertion à joindre à
+ * l'acte.
+ */
+export async function adminStepUp(
+  session: AdminSession,
+  action: string,
+  params: Readonly<Record<string, string>>,
+): Promise<AuthenticationResponseJSON> {
+  const options = await session.client.post(
+    '/stepup/options',
+    { action, params },
+    { cookie: session.cookie },
+  );
+  if (options.status !== 200) {
+    throw new Error(`options de step-up refusées (${String(options.status)})`);
+  }
+  return session.authenticator.authenticate(Challenge.parse(JSON.parse(options.text)));
 }

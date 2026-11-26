@@ -1,4 +1,5 @@
 import type { Kysely } from 'kysely';
+import type { CimdOverrides } from '../../src/composition/public.ts';
 import type { Config } from '../../src/config/index.ts';
 import type { IdentityTables } from '../../src/modules/identity/adapters/db/tables.ts';
 import { openAppDatabase, startPublicApp } from './app.ts';
@@ -32,15 +33,24 @@ export interface OAuthFixture {
   startWithClientName(name: string): Promise<RunningPublicApp>;
   newBrowser(app?: RunningPublicApp): Browser;
   /** Jusqu'à l'écran de consentement : `/authorize`, page de login, passkey. */
-  reachConsent(browser: Browser, pkce: Pkce): ReturnType<typeof loginWithPasskey>;
+  reachConsent(
+    browser: Browser,
+    pkce: Pkce,
+    clientId?: string,
+  ): ReturnType<typeof loginWithPasskey>;
   /**
    * Le flux complet : paramètres de la redirection vers claude.ai (`code`, `state`, `iss`). Si le
    * consentement est déjà accordé (D-09), la passkey seule suffit et aucun consentement n'est posté.
    */
-  authorize(browser: Browser, pkce: Pkce): Promise<URLSearchParams>;
+  authorize(browser: Browser, pkce: Pkce, clientId?: string): Promise<URLSearchParams>;
   /** Oublie les consentements accordés : la prochaine autorisation redemande le consentement. */
   forgetConsents(): Promise<void>;
-  exchange(browser: Browser, pkce: Pkce, code: string): ReturnType<typeof postToken>;
+  exchange(
+    browser: Browser,
+    pkce: Pkce,
+    code: string,
+    clientId?: string,
+  ): ReturnType<typeof postToken>;
   close(): Promise<void>;
 }
 
@@ -60,28 +70,68 @@ async function seedEnrolledMember(db: Kysely<unknown>, config: Config) {
   return { memberId, authenticator };
 }
 
-export async function startOAuthFixture(): Promise<OAuthFixture> {
+type FlowSteps = Pick<OAuthFixture, 'reachConsent' | 'authorize' | 'exchange'>;
+
+/** Les étapes du flux OAuth jouées par le navigateur de test avec la passkey du membre. */
+function flowSteps(authenticator: VirtualAuthenticator): FlowSteps {
+  const reachConsent: FlowSteps['reachConsent'] = async (browser, pkce, clientId) => {
+    const start = await browser.navigate(
+      authorizeUrl(TEST_ORIGIN, {
+        pkce,
+        state: STATE,
+        ...(clientId === undefined ? {} : { clientId }),
+      }),
+    );
+    return loginWithPasskey(browser, start.page.url, authenticator);
+  };
+  return {
+    reachConsent,
+    async authorize(browser, pkce, clientId) {
+      const login = await reachConsent(browser, pkce, clientId);
+      if (login.external !== undefined) {
+        return login.external.searchParams;
+      }
+      const done = await answerConsent(browser, login.page.url, 'consent');
+      if (done.external === undefined) {
+        throw new Error('aucune redirection vers le client');
+      }
+      return done.external.searchParams;
+    },
+    exchange: (browser, pkce, code, clientId = CLAUDE_CLIENT_ID) =>
+      postToken(browser, TEST_ORIGIN, {
+        grant_type: 'authorization_code',
+        code,
+        code_verifier: pkce.verifier,
+        redirect_uri: CLAUDE_CALLBACK,
+        client_id: clientId,
+        resource: MCP_URL,
+      }),
+  };
+}
+
+/** `cimd` : hôtes et `fetch` du serveur d'autorisation pour un client CIMD (tests de `oauth-clients`). */
+export async function startOAuthFixture(
+  options: { readonly cimd?: CimdOverrides } = {},
+): Promise<OAuthFixture> {
   const config = await testConfig();
   const database = await openAppDatabase();
   const { db } = database;
   const { memberId, authenticator } = await seedEnrolledMember(db, config);
-  const app = await startPublicApp({ config, db });
+  const app = await startPublicApp({
+    config,
+    db,
+    ...(options.cimd === undefined ? {} : { cimd: options.cimd }),
+  });
   const extra: RunningPublicApp[] = [];
-
-  const newBrowser = (target: RunningPublicApp = app): Browser =>
-    createBrowser({ port: target.port, origin: TEST_ORIGIN });
-  const reachConsent: OAuthFixture['reachConsent'] = async (browser, pkce) => {
-    const start = await browser.navigate(authorizeUrl(TEST_ORIGIN, { pkce, state: STATE }));
-    return loginWithPasskey(browser, start.page.url, authenticator);
-  };
   return {
     config,
     app,
     db,
     memberId,
     authenticator,
-    newBrowser,
-    reachConsent,
+    ...flowSteps(authenticator),
+    newBrowser: (target: RunningPublicApp = app): Browser =>
+      createBrowser({ port: target.port, origin: TEST_ORIGIN }),
     async startWithClientName(name) {
       const started = await startPublicApp({ config, db, oauthClientName: name });
       extra.push(started);
@@ -94,26 +144,6 @@ export async function startOAuthFixture(): Promise<OAuthFixture> {
         .where('model', '=', 'Grant')
         .execute();
     },
-    async authorize(browser, pkce) {
-      const login = await reachConsent(browser, pkce);
-      if (login.external !== undefined) {
-        return login.external.searchParams;
-      }
-      const done = await answerConsent(browser, login.page.url, 'consent');
-      if (done.external === undefined) {
-        throw new Error('aucune redirection vers le client');
-      }
-      return done.external.searchParams;
-    },
-    exchange: (browser, pkce, code) =>
-      postToken(browser, TEST_ORIGIN, {
-        grant_type: 'authorization_code',
-        code,
-        code_verifier: pkce.verifier,
-        redirect_uri: CLAUDE_CALLBACK,
-        client_id: CLAUDE_CLIENT_ID,
-        resource: MCP_URL,
-      }),
     async close() {
       await Promise.all([app, ...extra].map((running) => running.close()));
       await database.drop();

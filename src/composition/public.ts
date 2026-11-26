@@ -17,6 +17,7 @@ import {
 } from '../modules/identity/public.ts';
 import type { IdentityServices } from '../modules/identity/public.ts';
 import { createProvider } from '../oauth/provider.ts';
+import type { ProviderDeps } from '../oauth/provider.ts';
 import type { Clock } from '../shared/clock.ts';
 import { createInteractionRoutes } from '../web/interactions.ts';
 import { createPublicApp } from '../web/public-app.ts';
@@ -47,6 +48,9 @@ function spikeOf(config: Config, injectedHtml: string | undefined): McpAppsSpike
   return { mode: config.mcpAppsSpike, mcpUrl: config.mcpUrl, html };
 }
 
+/** Coutures de test du client CIMD : hôtes acceptés et requêtes sortantes. Jamais définies en production. */
+export type CimdOverrides = Pick<ProviderDeps, 'cimdHosts' | 'fetch'>;
+
 /** Serveur d'autorisation : un jeton n'est émis ni renouvelé que pour un membre actif (relu en base). */
 function composeProvider(deps: {
   readonly config: Config;
@@ -55,6 +59,7 @@ function composeProvider(deps: {
   readonly logger: Logger;
   readonly identity: IdentityServices;
   readonly clientName: string | undefined;
+  readonly cimd: CimdOverrides | undefined;
 }) {
   const grants = createGrantIndex(deps.db, deps.clock);
   return createProvider({
@@ -67,6 +72,7 @@ function composeProvider(deps: {
         : { accountId: memberId, claims: () => ({ sub: memberId }) },
     logger: deps.logger,
     ...(deps.clientName === undefined ? {} : { clientName: deps.clientName }),
+    ...deps.cimd,
   });
 }
 
@@ -84,6 +90,8 @@ export function composePublicApp(deps: {
   readonly spikeHtml?: string;
   /** `client_name` du client statique (tests de l'écran de consentement) ; jamais défini en production. */
   readonly oauthClientName?: string;
+  /** Hôtes CIMD et `fetch` injectés (tests du client CIMD) ; jamais définis en production. */
+  readonly cimd?: CimdOverrides;
 }): Express {
   const { config, db, clock, logger } = deps;
   const directory = createMemberDirectory(db);
@@ -95,6 +103,7 @@ export function composePublicApp(deps: {
     logger,
     identity,
     clientName: deps.oauthClientName,
+    cimd: deps.cimd,
   });
   const verifier = createTokenVerifier({
     publicJwks: config.publicJwks,

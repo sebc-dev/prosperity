@@ -1,0 +1,30 @@
+--- a/quality/protected-paths.json
++++ b/quality/protected-paths.json
+@@ -57,6 +57,7 @@
+     "test/global-setup.ts",
+     "test/db.ts",
+     "test/meta.int.test.ts",
++    "test/contract/**",
+     "quality/**",
+     "sonar-project.properties",
+     "semgrep/**",
+--- a/.github/CODEOWNERS
++++ b/.github/CODEOWNERS
+@@ -63,6 +63,7 @@
+ test/global-setup.ts @sebc-dev
+ test/db.ts @sebc-dev
+ test/meta.int.test.ts @sebc-dev
++test/contract/** @sebc-dev
+ quality/** @sebc-dev
+ sonar-project.properties @sebc-dev
+ semgrep/** @sebc-dev
+--- a/.claude/settings.json
++++ b/.claude/settings.json
+@@ -58,6 +58,7 @@
+       "Edit(/test/global-setup.ts)",
+       "Edit(/test/db.ts)",
+       "Edit(/test/meta.int.test.ts)",
++      "Edit(/test/contract/**)",
+       "Edit(/quality/**)",
+       "Edit(/sonar-project.properties)",
+       "Edit(/semgrep/**)",

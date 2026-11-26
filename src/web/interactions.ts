@@ -121,6 +121,22 @@ async function passkeyOptions(deps: InteractionDeps, req: Request, res: Response
   res.json(await startPasskeyLogin(deps.passkeyLogin));
 }
 
+/** Clôt le login de l'interaction sans session persistante (`remember: false`, D-15) et rend `{ redirectTo }`. */
+async function completeLogin(
+  deps: InteractionDeps,
+  req: Request,
+  res: Response,
+  accountId: string,
+): Promise<void> {
+  const redirectTo = await deps.provider.interactionResult(
+    req,
+    res,
+    { login: { accountId, remember: false } },
+    { mergeWithLastSubmission: true },
+  );
+  res.json({ redirectTo });
+}
+
 /**
  * Vérifie l'assertion puis clôt le login sans session persistante (`remember: false`, D-15). Le
  * refus est volontairement grossier : aucune raison n'est renvoyée au navigateur.
@@ -137,13 +153,7 @@ async function passkeyVerify(deps: InteractionDeps, req: Request, res: Response)
     refuse(res, 401, 'authentication_failed');
     return;
   }
-  const redirectTo = await deps.provider.interactionResult(
-    req,
-    res,
-    { login: { accountId: outcome.value.memberId, remember: false } },
-    { mergeWithLastSubmission: true },
-  );
-  res.json({ redirectTo });
+  await completeLogin(deps, req, res, outcome.value.memberId);
 }
 
 /**
@@ -195,13 +205,7 @@ async function codeRegister(deps: InteractionDeps, req: Request, res: Response):
     }
     return;
   }
-  const redirectTo = await deps.provider.interactionResult(
-    req,
-    res,
-    { login: { accountId: outcome.value.memberId, remember: false } },
-    { mergeWithLastSubmission: true },
-  );
-  res.json({ redirectTo });
+  await completeLogin(deps, req, res, outcome.value.memberId);
 }
 
 /** Grant du consentement : tout ce que le prompt signale comme manquant est accordé, rien d'autre. */

@@ -1,4 +1,14 @@
-export { createMemberDirectory } from './adapters/db/member-directory.ts';
+export { createMemberDirectory, createMemberRoster } from './adapters/db/member-directory.ts';
+export { createAdminSessionStore } from './adapters/db/admin-session-store.ts';
+export type { AdminSessionDeps } from './application/admin-sessions.ts';
+export {
+  endAdminSession,
+  finishAdminLogin,
+  listMembersForAdmin,
+  resolveAdminSession,
+  startAdminLogin,
+} from './application/admin-sessions.ts';
+export type { RosterEntry } from './application/ports.ts';
 export type { HouseholdContextView } from './domain/context-view.ts';
 export type {
   HouseholdContextError,

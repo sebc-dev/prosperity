@@ -1,5 +1,5 @@
 import type { Kysely } from 'kysely';
-import type { MemberDirectory } from '../../application/ports.ts';
+import type { MemberDirectory, MemberRoster } from '../../application/ports.ts';
 import type { IdentityTables } from './tables.ts';
 
 const UUID_FORMAT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -52,6 +52,31 @@ export function createMemberDirectory(db: Kysely<unknown>): MemberDirectory {
         .select(['name', 'currency'])
         .executeTakeFirst();
       return row === undefined ? undefined : { name: row.name, currency: row.currency };
+    },
+  };
+}
+
+/**
+ * Liste des membres pour l'écran d'admin : tous, révoqués compris, avec email-étiquette, rôle et
+ * statut. Requête Kysely sans paramètre, triée par nom affiché puis par identifiant (ordre total).
+ */
+export function createMemberRoster(db: Kysely<unknown>): MemberRoster {
+  const tables = db.$extendTables<IdentityTables>();
+  return {
+    async listMembers() {
+      const rows = await tables
+        .selectFrom('prosperity.members')
+        .select(['id', 'display_name', 'email', 'role', 'status'])
+        .orderBy('display_name')
+        .orderBy('id')
+        .execute();
+      return rows.map((row) => ({
+        id: row.id,
+        displayName: row.display_name,
+        email: row.email,
+        role: row.role,
+        status: row.status,
+      }));
     },
   };
 }

@@ -157,3 +157,114 @@ describe('traceur : la révocation par l’admin coupe l’accès du membre', ()
     });
   });
 });
+
+async function memberRow(db: Kysely<unknown>, memberId: string) {
+  const result = await sql<{ status: string }>`
+    SELECT status FROM prosperity.members WHERE id = ${memberId}`.execute(db);
+  return result.rows.map((row) => row.status);
+}
+
+async function revokeAudits(db: Kysely<unknown>): Promise<number> {
+  return scalar(
+    db,
+    sql<{ n: number }>`SELECT count(*)::int AS n FROM prosperity.audit_log
+      WHERE action = 'member.revoke'`,
+  );
+}
+
+describe('refus : aucune écriture ni audit', () => {
+  it('[revocation:no-step-up] sans assertion, ou avec le nonce d’un autre acte ou d’une autre cible, la révocation est refusée (403)', async () => {
+    await withHousehold(async ({ fixture, admin, memberId }) => {
+      const { db } = fixture;
+      const path = `/members/${memberId}/revoke`;
+      const missing = await admin.client.post(path, {}, { cookie: admin.cookie });
+      const otherAction = await adminStepUp(admin, 'invitation.revoke', { memberId });
+      const wrongAction = await admin.client.post(
+        path,
+        { assertion: otherAction },
+        { cookie: admin.cookie },
+      );
+      const otherTarget = await adminStepUp(admin, 'member.revoke', {
+        memberId: '01900000-0000-7000-8000-000000000999',
+      });
+      const wrongTarget = await admin.client.post(
+        path,
+        { assertion: otherTarget },
+        { cookie: admin.cookie },
+      );
+
+      expect([missing.status, wrongAction.status, wrongTarget.status]).toEqual([403, 403, 403]);
+      expect(await memberRow(db, memberId)).toEqual(['active']);
+      expect(await revokeAudits(db)).toBe(0);
+    });
+  });
+
+  it('[revocation:last-admin] le seul admin ne peut pas se révoquer (409), rien ne change', async () => {
+    await withHousehold(async ({ fixture, admin, adminId }) => {
+      const { db } = fixture;
+
+      const refused = await revokeByPage(admin, adminId);
+
+      expect(refused.status).toBe(409);
+      expect(JSON.parse(refused.text)).toEqual({ error: 'last_admin' });
+      expect(await memberRow(db, adminId)).toEqual(['active']);
+      expect(await revokeAudits(db)).toBe(0);
+    });
+  });
+
+  it('[revocation:twice] révoquer un membre déjà révoqué est refusé (409) sans second audit', async () => {
+    await withHousehold(async ({ fixture, admin, memberId }) => {
+      expect((await revokeByPage(admin, memberId)).status).toBe(200);
+
+      const again = await revokeByPage(admin, memberId);
+
+      expect(again.status).toBe(409);
+      expect(JSON.parse(again.text)).toEqual({ error: 'already_revoked' });
+      expect(await revokeAudits(fixture.db)).toBe(1);
+    });
+  });
+
+  it('[revocation:unknown] une cible inconnue, ou qui n’est pas un UUID, répond 404 après un step-up valable', async () => {
+    await withHousehold(async ({ admin }) => {
+      for (const id of ['01900000-0000-7000-8000-000000000999', 'pas-un-uuid']) {
+        const refused = await revokeByPage(admin, id);
+        expect(refused.status).toBe(404);
+      }
+    });
+  });
+});
+
+describe('révocation d’un admin : ses sessions d’admin sont révoquées', () => {
+  it('[revocation:admin-session] l’admin révoqué perd sa session ; le membre garde sa ligne', async () => {
+    await withHousehold(async ({ fixture, app, admin, adminId }) => {
+      const { db, config } = fixture;
+      const authenticator = createVirtualAuthenticator({
+        rpId: config.rpId,
+        origin: config.adminOrigin,
+      });
+      const doraId = await seedMember(db, {
+        displayName: 'Dora',
+        email: 'dora@example.test',
+        role: 'admin',
+      });
+      await seedPasskey(db, doraId, authenticator);
+      const dora = await adminLogin(adminClient(app, config), authenticator);
+      expect((await dora.client.get('/', { cookie: dora.cookie })).status).toBe(200);
+
+      expect((await revokeByPage(admin, doraId)).status).toBe(200);
+
+      const afterwards = await dora.client.get('/', { cookie: dora.cookie });
+      expect(afterwards.status).toBe(303);
+      expect(afterwards.headers['location']).toBe('/login');
+      expect(
+        await scalar(
+          db,
+          sql<{ n: number }>`SELECT count(*)::int AS n FROM prosperity.admin_sessions
+            WHERE member_id = ${doraId} AND revoked_at IS NULL`,
+        ),
+      ).toBe(0);
+      expect(await memberRow(db, doraId)).toEqual(['revoked']);
+      expect(await memberRow(db, adminId)).toEqual(['active']);
+    });
+  });
+});

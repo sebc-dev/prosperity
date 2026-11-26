@@ -69,6 +69,8 @@ const PROBES = [
   '/interaction/Ab_c-123',
   '/interaction/Ab_c-123/passkey/options',
   '/interaction/Ab_c-123/passkey/verify',
+  '/interaction/Ab_c-123/code/check',
+  '/interaction/Ab_c-123/code/register',
   '/interaction/Ab_c-123/consent',
   '/interaction/Ab_c-123/abort',
   '/interaction/Ab_c-123/unknown',

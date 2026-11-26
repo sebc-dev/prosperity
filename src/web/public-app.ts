@@ -20,6 +20,8 @@ const MAX_BODY = '256kb';
 const RATE_WINDOW_MS = 60_000;
 const TOKEN_LIMIT = 60;
 const PASSKEY_LIMIT = 30;
+/** Essais de code d'invitation par minute et par IP : un invité en fait quelques-uns, un devineur en fait des milliers. */
+const CODE_CHECK_LIMIT = 10;
 
 /**
  * Chemins servis par `oidc-provider` (routes par défaut, `authorization` ramenée à `/authorize`).
@@ -135,6 +137,7 @@ export function createPublicApp(deps: PublicAppDeps): Express {
   app.use('/assets', createAssetRoutes(INTERACTION_SCRIPTS));
   app.use('/token', limiter(TOKEN_LIMIT));
   app.use('/interaction/:uid/passkey', limiter(PASSKEY_LIMIT));
+  app.use('/interaction/:uid/code/check', limiter(CODE_CHECK_LIMIT));
   app.use('/interaction', pageHeaders, deps.interactions);
   app.all(PROVIDER_PATHS, deps.oauth);
 

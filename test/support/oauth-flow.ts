@@ -1,5 +1,5 @@
 import { createHash, randomBytes } from 'node:crypto';
-import type { AuthenticationResponseJSON } from '@simplewebauthn/server';
+import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server';
 import { z } from 'zod';
 import { send } from './http.ts';
 import type { TestResponse } from './http.ts';
@@ -203,6 +203,39 @@ export async function loginWithPasskey(
   }
   const redirect = Redirect.parse(JSON.parse(verify.text));
   return { options, ...(await browser.navigate(redirect.redirectTo)) };
+}
+
+/** Authentificateur qui répond à des options d'enrôlement (`createVirtualAuthenticator`). */
+interface Registrar {
+  register(options: { readonly challenge: string }): RegistrationResponseJSON;
+}
+
+/**
+ * Entrée par invitation, telle que la page la joue : contrôle du code (`code/check`), enrôlement de
+ * la passkey par l'authentificateur, `code/register`, puis redirection suivie. Si `code/check` ou
+ * `code/register` refuse, rend la réponse refusée sans suite.
+ */
+export async function redeemWithInvitation(
+  browser: Browser,
+  interactionUrl: string,
+  registrar: Registrar,
+  code: string,
+): Promise<LoginOutcome> {
+  const options = await browser.postJson(`${interactionUrl}/code/check`, { code });
+  if (options.status !== 200) {
+    return { options, page: options, external: undefined };
+  }
+  const register = await browser.postJson(
+    `${interactionUrl}/code/register`,
+    registrar.register(Options.parse(JSON.parse(options.text))),
+  );
+  if (register.status !== 200) {
+    return { options, page: register, external: undefined };
+  }
+  return {
+    options,
+    ...(await browser.navigate(Redirect.parse(JSON.parse(register.text)).redirectTo)),
+  };
 }
 
 /** Accepte (ou refuse) le consentement de la page, puis suit la redirection jusqu'au callback. */

@@ -16,6 +16,8 @@ const APP_ROLE = 'prosperity_app';
 export interface RunningPublicApp {
   readonly port: number;
   readonly clock: FixedClock;
+  /** Lignes pino écrites depuis le démarrage (niveau `trace`), si `captureLogs` a été demandé ; sinon vide. */
+  readonly logLines: readonly string[];
   close(): Promise<void>;
 }
 
@@ -46,13 +48,27 @@ export async function startPublicApp(deps: {
   readonly oauthClientName?: string;
   /** Hôtes CIMD et `fetch` du serveur d'autorisation (tests du client CIMD). */
   readonly cimd?: CimdOverrides;
+  /** Capture tout ce que l'application journalise (niveau `trace`) dans `logLines`, au lieu de la sortie standard. */
+  readonly captureLogs?: boolean;
 }): Promise<RunningPublicApp> {
   const clock = deps.clock ?? fixedClock(Temporal.Now.instant());
+  const logLines: string[] = [];
+  const logger =
+    deps.captureLogs === true
+      ? createLogger(
+          { logLevel: 'trace' },
+          {
+            write: (line: string) => {
+              logLines.push(line);
+            },
+          },
+        )
+      : createLogger(deps.config);
   const app = composePublicApp({
     config: deps.config,
     db: deps.db,
     clock,
-    logger: createLogger(deps.config),
+    logger,
     ...(deps.spikeHtml === undefined ? {} : { spikeHtml: deps.spikeHtml }),
     ...(deps.oauthClientName === undefined ? {} : { oauthClientName: deps.oauthClientName }),
     ...(deps.cimd === undefined ? {} : { cimd: deps.cimd }),
@@ -70,6 +86,7 @@ export async function startPublicApp(deps: {
   return {
     port,
     clock,
+    logLines,
     close: () =>
       new Promise<void>((resolve, reject) => {
         server.close((error) => {

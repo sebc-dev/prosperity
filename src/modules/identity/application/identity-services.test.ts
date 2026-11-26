@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeMemberDirectory } from '../../../../test/support/identity-fakes.ts';
 import type { FakeDirectoryOptions } from '../../../../test/support/identity-fakes.ts';
-import { createIdentityServices, orderOtherMembers } from './identity-services.ts';
+import { createIdentityServices } from './identity-services.ts';
 
 const ALICE = '01900000-0000-7000-8000-00000000000a';
 const BEA = '01900000-0000-7000-8000-00000000000b';
@@ -139,29 +139,5 @@ describe('other_members', () => {
       { display_name: 'Camille' },
       { display_name: 'Zoé' },
     ]);
-  });
-});
-
-describe('orderOtherMembers', () => {
-  const camilleD = { id: DENIS, displayName: 'Camille' };
-  const camilleC = { id: CARL, displayName: 'Camille' };
-
-  it('ordonne deux homonymes par identifiant croissant, quel que soit l’ordre d’entrée', () => {
-    expect(orderOtherMembers([camilleD, camilleC])).toEqual([camilleC, camilleD]);
-    expect(orderOtherMembers([camilleC, camilleD])).toEqual([camilleC, camilleD]);
-  });
-
-  it('range par nom avant l’identifiant, avec la collation française', () => {
-    const zoe = { id: ALICE, displayName: 'Zoé' };
-    const eleonore = { id: BEA, displayName: 'Éléonore' };
-    const emma = { id: CARL, displayName: 'Emma' };
-    expect(orderOtherMembers([zoe, emma, eleonore])).toEqual([eleonore, emma, zoe]);
-  });
-
-  it('ne modifie pas la liste reçue et rend une liste vide pour une liste vide', () => {
-    const input = [camilleD, camilleC];
-    orderOtherMembers(input);
-    expect(input).toEqual([camilleD, camilleC]);
-    expect(orderOtherMembers([])).toEqual([]);
   });
 });

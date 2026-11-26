@@ -41,6 +41,8 @@ export async function startPublicApp(deps: {
   readonly clock?: FixedClock;
   /** HTML du spike MCP Apps (évite de dépendre de `ui/dist`). */
   readonly spikeHtml?: string;
+  /** `client_name` du client OAuth statique (écran de consentement) ; défaut : aucun. */
+  readonly oauthClientName?: string;
 }): Promise<RunningPublicApp> {
   const clock = deps.clock ?? fixedClock(Temporal.Now.instant());
   const app = composePublicApp({
@@ -49,6 +51,7 @@ export async function startPublicApp(deps: {
     clock,
     logger: createLogger(deps.config),
     ...(deps.spikeHtml === undefined ? {} : { spikeHtml: deps.spikeHtml }),
+    ...(deps.oauthClientName === undefined ? {} : { oauthClientName: deps.oauthClientName }),
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve, reject) => {

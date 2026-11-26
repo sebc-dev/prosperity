@@ -98,6 +98,7 @@ function configurationOf(deps: ProviderDeps): Configuration {
     cookies: { keys: [...config.cookieKeys], long: cookieOptions, short: cookieOptions },
     clientDefaults: { id_token_signed_response_alg: 'ES256' },
     features: featuresOf(config.mcpUrl),
+    ttl: { AccessToken: ACCESS_TOKEN_TTL_SECONDS },
     // Jetons indépendants de la session de navigateur, qui est transitoire (D-15).
     expiresWithSession: () => false,
     // Sans surcharge aucun refresh token n'est émis : `offline_access` est retiré hors `prompt=consent`.

@@ -4,6 +4,7 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
+import type { GovernedMember } from '../domain/governance.ts';
 import type { MemberStatus, Role } from '../domain/member.ts';
 
 /** Membre actif tel que relu en base. */
@@ -315,4 +316,46 @@ export interface StepUpStore {
    * inconnu, déjà consommé ou expiré à `now`.
    */
   consume(nonce: string, now: Temporal.Instant): Promise<StepUpGrant | undefined>;
+}
+
+/** Membres verrouillés par une transaction de gouvernance, avec les admins actifs du foyer. */
+export interface LockedMembers {
+  /** Parmi les identifiants demandés, ceux qui existent (absents : inconnus ou non UUID). */
+  readonly requested: readonly GovernedMember[];
+  /** Identifiants de tous les membres `admin` au statut `active`. */
+  readonly activeAdminIds: readonly string[];
+}
+
+/**
+ * Écritures de gouvernance d'une transaction (révocation, promotion, D-12). Chaque méthode vise un
+ * membre par son identifiant ; aucune ne supprime de ligne de `members` (la révocation est une
+ * suspension réversible).
+ */
+export interface MemberGovernanceStore {
+  /**
+   * Verrouille (`FOR UPDATE`, par identifiant croissant) les membres demandés et tous les admins
+   * actifs, puis les rend tels que relus : la décision se prend sur ce que la transaction verrouille.
+   */
+  lockMembers(ids: readonly string[]): Promise<LockedMembers>;
+  /** Passe le membre `revoked` à `now` ; il garde son identité et son historique. */
+  markRevoked(memberId: string, now: Temporal.Instant): Promise<void>;
+  /** Désactive toutes les passkeys encore actives du membre. */
+  disablePasskeys(memberId: string, now: Temporal.Instant): Promise<void>;
+  /** Supprime grants, refresh tokens, sessions et codes OAuth du membre (`oidc_payloads`). */
+  deleteOAuthPayloads(memberId: string): Promise<void>;
+  /** Révoque les sessions d'admin encore ouvertes du membre. */
+  revokeAdminSessions(memberId: string, now: Temporal.Instant): Promise<void>;
+  /** Change le rôle du membre. */
+  setRole(memberId: string, role: Role): Promise<void>;
+}
+
+/** Transaction de gouvernance : le store et l'audit partagent la même transaction. */
+export interface GovernanceTransaction {
+  readonly members: MemberGovernanceStore;
+  readonly audit: AuditStore;
+}
+
+/** Unité de travail de gouvernance : validée ou annulée d'un bloc, audit compris. */
+export interface GovernanceUnitOfWork {
+  transact<T>(work: (tx: GovernanceTransaction) => Promise<T>): Promise<T>;
 }

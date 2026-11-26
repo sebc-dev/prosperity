@@ -1,8 +1,13 @@
 import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
-import type { IdentityTransaction, UnitOfWork } from '../../application/ports.ts';
+import type {
+  GovernanceUnitOfWork,
+  IdentityTransaction,
+  UnitOfWork,
+} from '../../application/ports.ts';
 import { createAuditStore } from './audit-store.ts';
 import { createInvitationStore } from './invitation-store.ts';
+import { createMemberGovernanceStore } from './member-governance-store.ts';
 import type { IdentityTables } from './tables.ts';
 
 /** Écritures d'identité liées à une transaction Kysely ; requêtes paramétrées seulement. */
@@ -70,5 +75,21 @@ export function createIdentityUnitOfWork(db: Kysely<unknown>): UnitOfWork {
       return row.id;
     },
     transact: (work) => db.transaction().execute((trx) => work(bindTransaction(trx))),
+  };
+}
+
+/**
+ * Unité de travail de gouvernance (révocation, promotion) : le store et l'audit partagent la même
+ * transaction, validée si `work` aboutit, annulée s'il lève. Un refus rendu sans lever valide donc
+ * une transaction qui n'a rien écrit.
+ */
+export function createGovernanceUnitOfWork(db: Kysely<unknown>): GovernanceUnitOfWork {
+  return {
+    transact: (work) =>
+      db
+        .transaction()
+        .execute((trx) =>
+          work({ members: createMemberGovernanceStore(trx), audit: createAuditStore(trx) }),
+        ),
   };
 }

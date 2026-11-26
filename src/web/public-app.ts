@@ -1,6 +1,8 @@
+import { randomBytes } from 'node:crypto';
 import { hostHeaderValidation } from '@modelcontextprotocol/express';
 import express from 'express';
-import type { Express, NextFunction, Request, RequestHandler, Response } from 'express';
+import type { Express, NextFunction, Request, RequestHandler, Response, Router } from 'express';
+import { rateLimit } from 'express-rate-limit';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import type { Config } from '../config/index.ts';
@@ -12,6 +14,23 @@ const PRM_PATHS = [
   '/.well-known/oauth-protected-resource',
 ];
 const MAX_BODY = '256kb';
+const RATE_WINDOW_MS = 60_000;
+const TOKEN_LIMIT = 60;
+const PASSKEY_LIMIT = 30;
+
+/**
+ * Chemins servis par `oidc-provider` (routes par défaut, `authorization` ramenée à `/authorize`).
+ * Une liste fermée plutôt qu'un montage en dernier : toute autre route garde la réponse 404 JSON.
+ */
+const PROVIDER_PATHS = [
+  '/authorize',
+  '/authorize/:uid',
+  '/token',
+  '/token/revocation',
+  '/jwks',
+  '/.well-known/openid-configuration',
+  '/.well-known/oauth-authorization-server',
+];
 
 /** Dépendances de l'application publique. */
 export interface PublicAppDeps {
@@ -20,7 +39,45 @@ export interface PublicAppDeps {
   readonly auth: RequestHandler;
   /** Handler du transport MCP (`createMcpRequestHandler`), monté derrière le gate. */
   readonly mcp: RequestHandler;
+  /** Routes `/interaction/:uid…` (`createInteractionRoutes`), montées sous `/interaction`. */
+  readonly interactions: Router;
+  /** `provider.callback()` : lit lui-même ses corps de requête, donc aucun analyseur en amont. */
+  readonly oauth: RequestHandler;
   readonly logger: Logger;
+}
+
+/**
+ * Pages d'autorisation : CSP à nonce (scripts et style de l'origine seulement, aucun formulaire
+ * qui suivrait une redirection vers claude.ai, aucun cadrage), jamais de cache, pas de `Referer`.
+ */
+function pageHeaders(_req: Request, res: Response, next: NextFunction): void {
+  const nonce = randomBytes(16).toString('base64');
+  res.locals['cspNonce'] = nonce;
+  res.setHeader(
+    'Content-Security-Policy',
+    [
+      "default-src 'none'",
+      `script-src 'self' 'nonce-${nonce}'`,
+      `style-src 'self' 'nonce-${nonce}'`,
+      "connect-src 'self'",
+      "img-src 'self'",
+      "form-action 'self'",
+      "frame-ancestors 'none'",
+      "base-uri 'none'",
+    ].join('; '),
+  );
+  res.setHeader('Cache-Control', 'no-store, no-transform');
+  res.setHeader('Referrer-Policy', 'no-referrer');
+  next();
+}
+
+function limiter(limit: number): RequestHandler {
+  return rateLimit({
+    windowMs: RATE_WINDOW_MS,
+    limit,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+  });
 }
 
 function statusOf(error: unknown): number {
@@ -35,7 +92,8 @@ function statusOf(error: unknown): number {
 
 /**
  * Application HTTP exposée par le tunnel : `/mcp` derrière `hostHeaderValidation` (DNS rebinding)
- * puis le gate d'authentification puis le transport MCP, et la PRM. Tout le reste répond 404 JSON.
+ * puis le gate d'authentification puis le transport MCP, la PRM, les pages d'interaction OAuth et
+ * le serveur d'autorisation (routes listées). Tout le reste répond 404 JSON.
  */
 export function createPublicApp(deps: PublicAppDeps): Express {
   const app = express();
@@ -55,6 +113,11 @@ export function createPublicApp(deps: PublicAppDeps): Express {
     deps.auth,
     deps.mcp,
   );
+
+  app.use('/token', limiter(TOKEN_LIMIT));
+  app.use('/interaction/:uid/passkey', limiter(PASSKEY_LIMIT));
+  app.use('/interaction', pageHeaders, deps.interactions);
+  app.all(PROVIDER_PATHS, deps.oauth);
 
   app.use((_req: Request, res: Response) => {
     res.status(404).json({ error: 'not_found' });

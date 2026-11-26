@@ -1,0 +1,215 @@
+[
+  {
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Renvoie le membre connecté (id, nom affiché, email, rôle), le foyer et sa devise, les autres membres actifs (nom seulement), les préférences du membre, les comptes et la politique d'écriture. À appeler en début de conversation.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {},
+      "type": "object"
+    },
+    "name": "get_household_context",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "accounts": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "format": "uuid",
+                "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              }
+            },
+            "required": ["id", "name"],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "household": {
+          "additionalProperties": false,
+          "properties": {
+            "currency": {
+              "const": "EUR",
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            }
+          },
+          "required": ["name", "currency"],
+          "type": "object"
+        },
+        "member": {
+          "additionalProperties": false,
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "id": {
+              "format": "uuid",
+              "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$",
+              "type": "string"
+            },
+            "role": {
+              "enum": ["admin", "member"],
+              "type": "string"
+            }
+          },
+          "required": ["id", "display_name", "email", "role"],
+          "type": "object"
+        },
+        "other_members": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "display_name": {
+                "type": "string"
+              }
+            },
+            "required": ["display_name"],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "preferences": {
+          "additionalProperties": false,
+          "properties": {
+            "locale": {
+              "type": "string"
+            },
+            "timezone": {
+              "type": "string"
+            }
+          },
+          "required": ["locale", "timezone"],
+          "type": "object"
+        },
+        "write_policy": {
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "const": "not_configured",
+              "type": "string"
+            }
+          },
+          "required": ["status"],
+          "type": "object"
+        }
+      },
+      "required": [
+        "member",
+        "household",
+        "other_members",
+        "preferences",
+        "accounts",
+        "write_policy"
+      ],
+      "type": "object"
+    },
+    "title": "Contexte du foyer"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://prosperity/spike.html",
+        "visibility": ["model", "app"]
+      },
+      "ui/resourceUri": "ui://prosperity/spike.html"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Affiche la page d'essai MCP Apps de Prosperity (vérification technique, lecture seule) : elle montre le nom du membre connecté et permet de relancer la vérification depuis la page.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {},
+      "type": "object"
+    },
+    "name": "spike_show_app",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "member": {
+          "additionalProperties": false,
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "display_name"],
+          "type": "object"
+        }
+      },
+      "required": ["member"],
+      "type": "object"
+    },
+    "title": "Essai MCP Apps"
+  },
+  {
+    "_meta": {
+      "ui": {
+        "resourceUri": "ui://prosperity/spike.html",
+        "visibility": ["app"]
+      },
+      "ui/resourceUri": "ui://prosperity/spike.html"
+    },
+    "annotations": {
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Appelé par la page d'essai MCP Apps, pas par Claude : renvoie l'identité du membre du jeton et l'instant du serveur. Lecture seule.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "properties": {},
+      "type": "object"
+    },
+    "name": "spike_app_ping",
+    "outputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "at": {
+          "type": "string"
+        },
+        "member": {
+          "additionalProperties": false,
+          "properties": {
+            "display_name": {
+              "type": "string"
+            },
+            "id": {
+              "type": "string"
+            }
+          },
+          "required": ["id", "display_name"],
+          "type": "object"
+        }
+      },
+      "required": ["member", "at"],
+      "type": "object"
+    },
+    "title": "Vérification de l'identité depuis la page"
+  }
+]

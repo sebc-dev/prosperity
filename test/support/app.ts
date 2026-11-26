@@ -39,6 +39,8 @@ export async function startPublicApp(deps: {
   readonly config: Config;
   readonly db: Kysely<unknown>;
   readonly clock?: FixedClock;
+  /** HTML du spike MCP Apps (évite de dépendre de `ui/dist`). */
+  readonly spikeHtml?: string;
 }): Promise<RunningPublicApp> {
   const clock = deps.clock ?? fixedClock(Temporal.Now.instant());
   const app = composePublicApp({
@@ -46,6 +48,7 @@ export async function startPublicApp(deps: {
     db: deps.db,
     clock,
     logger: createLogger(deps.config),
+    ...(deps.spikeHtml === undefined ? {} : { spikeHtml: deps.spikeHtml }),
   });
   const server = app.listen(0, '127.0.0.1');
   await new Promise<void>((resolve, reject) => {

@@ -18,6 +18,8 @@ export interface PublicAppDeps {
   readonly config: Pick<Config, 'publicHostname' | 'issuer' | 'mcpUrl'>;
   /** Gate d'authentification de `/mcp` (`createMcpAuth`). */
   readonly auth: RequestHandler;
+  /** Handler du transport MCP (`createMcpRequestHandler`), monté derrière le gate. */
+  readonly mcp: RequestHandler;
   readonly logger: Logger;
 }
 
@@ -33,8 +35,7 @@ function statusOf(error: unknown): number {
 
 /**
  * Application HTTP exposée par le tunnel : `/mcp` derrière `hostHeaderValidation` (DNS rebinding)
- * puis le gate d'authentification, et la PRM. Tout le reste répond 404 JSON. Le handler MCP est
- * monté derrière le gate au plan 02-04 ; en attendant, une requête authentifiée reçoit ce 404.
+ * puis le gate d'authentification puis le transport MCP, et la PRM. Tout le reste répond 404 JSON.
  */
 export function createPublicApp(deps: PublicAppDeps): Express {
   const app = express();
@@ -52,6 +53,7 @@ export function createPublicApp(deps: PublicAppDeps): Express {
     hostHeaderValidation([deps.config.publicHostname]),
     express.json({ limit: MAX_BODY }),
     deps.auth,
+    deps.mcp,
   );
 
   app.use((_req: Request, res: Response) => {

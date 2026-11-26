@@ -49,3 +49,37 @@ export function send(req: TestRequest): Promise<TestResponse> {
     outgoing.end(req.body);
   });
 }
+
+/** Signature de `fetch` attendue par le transport du client MCP. */
+type FetchLike = (url: string | URL, init?: RequestInit) => Promise<Response>;
+
+function flatten(headers: TestResponse['headers']): [string, string][] {
+  return Object.entries(headers).flatMap(([name, value]): [string, string][] =>
+    value === undefined ? [] : [[name, Array.isArray(value) ? value.join(', ') : value]],
+  );
+}
+
+/**
+ * `fetch` du client MCP branché sur `send` : l'URL est lue pour son seul chemin, la requête part vers
+ * `127.0.0.1:<port>` avec l'en-tête `Host` demandé (le tunnel est simulé comme dans `send`).
+ */
+export function createTestFetch(target: {
+  readonly port: number;
+  readonly host: string;
+}): FetchLike {
+  return async (url, init) => {
+    const { pathname, search } = new URL(url);
+    const response = await send({
+      port: target.port,
+      method: init?.method ?? 'GET',
+      path: `${pathname}${search}`,
+      host: target.host,
+      headers: Object.fromEntries(new Headers(init?.headers).entries()),
+      ...(typeof init?.body === 'string' ? { body: init.body } : {}),
+    });
+    return new Response(response.text === '' ? null : response.text, {
+      status: response.status,
+      headers: flatten(response.headers),
+    });
+  };
+}

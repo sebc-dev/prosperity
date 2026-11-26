@@ -1,45 +1,40 @@
-import { SignJWT, importJWK } from 'jose';
+import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Config } from '../src/config/index.ts';
-import { startPublicApp } from './support/app.ts';
+import { mintAccessToken } from './support/access-token.ts';
+import { openAppDatabase, startPublicApp } from './support/app.ts';
 import type { RunningPublicApp } from './support/app.ts';
 import { TEST_ORIGIN, testConfig } from './support/config.ts';
-import { send } from './support/http.ts';
+import { createTestFetch, send } from './support/http.ts';
+import { seedHousehold, seedMember } from './support/members.ts';
 
 const HOST = 'prosperity.test';
-const MEMBER_ID = '0199ab3c-7d4e-7a21-9c3b-5f6d8e1a2b34';
-const SCOPES = 'household:read household:write';
-const TOKEN_TTL_SECONDS = 600;
 
 let config: Config;
 let app: RunningPublicApp;
+let drop: () => Promise<void>;
+let memberId: string;
 
 beforeAll(async () => {
   config = await testConfig();
-  app = await startPublicApp({ config });
+  const database = await openAppDatabase();
+  drop = database.drop;
+  await seedHousehold(database.db, { name: 'Foyer Dupont' });
+  memberId = await seedMember(database.db, {
+    displayName: 'Alice',
+    email: 'alice@example.test',
+    role: 'admin',
+  });
+  app = await startPublicApp({ config, db: database.db });
 });
 
 afterAll(async () => {
   await app.close();
+  await drop();
 });
 
-async function signToken(
-  claims: { audience?: string; expiresInSeconds?: number } = {},
-): Promise<string> {
-  const [jwk] = config.signingJwks.keys;
-  if (jwk === undefined) {
-    throw new Error('aucune clé de signature de test');
-  }
-  const key = await importJWK({ ...jwk }, 'ES256');
-  const issuedAt = Math.floor(app.clock.now().epochMilliseconds / 1000);
-  return new SignJWT({ scope: SCOPES, client_id: 'claude-web' })
-    .setProtectedHeader({ alg: 'ES256', typ: 'at+jwt', kid: jwk.kid })
-    .setIssuer(config.issuer)
-    .setAudience(claims.audience ?? config.mcpUrl)
-    .setSubject(MEMBER_ID)
-    .setIssuedAt(issuedAt)
-    .setExpirationTime(issuedAt + (claims.expiresInSeconds ?? TOKEN_TTL_SECONDS))
-    .sign(key);
+function signToken(options: { audience?: string; lifetimeSeconds?: number } = {}): Promise<string> {
+  return mintAccessToken(config, { sub: memberId }, { clock: app.clock, ...options });
 }
 
 function postMcp(headers: Record<string, string> = {}, host = HOST, body = '{}') {
@@ -86,11 +81,6 @@ describe('premier contact de Claude : 401 puis PRM', () => {
 });
 
 describe('vérifieur de jetons derrière le gate', () => {
-  it('[gate:valid] un jeton valide franchit le gate (404 : le handler MCP arrive au plan 02-04)', async () => {
-    const res = await postMcp({ authorization: `Bearer ${await signToken()}` });
-    expect(res.status).toBe(404);
-  });
-
   it('[gate:aud] un jeton d audience différente est refusé en 401', async () => {
     const token = await signToken({ audience: 'https://prosperity.test/autre' });
     const res = await postMcp({ authorization: `Bearer ${token}` });
@@ -98,7 +88,7 @@ describe('vérifieur de jetons derrière le gate', () => {
   });
 
   it('[gate:exp] un jeton expiré selon l horloge injectée est refusé en 401', async () => {
-    const token = await signToken({ expiresInSeconds: 60 });
+    const token = await signToken({ lifetimeSeconds: 60 });
     app.clock.advance({ minutes: 5 });
     const res = await postMcp({ authorization: `Bearer ${token}` });
     expect(res.status).toBe(401);
@@ -121,5 +111,38 @@ describe('corps de requête', () => {
     const res = await postMcp({}, HOST, '{pas du json');
     expect(res.status).toBe(400);
     expect(JSON.parse(res.text)).toEqual({ error: 'invalid_request' });
+  });
+});
+
+describe('traceur : get_household_context sous l identité du jeton', () => {
+  it('[tracer:household-context] un jeton valide donne le membre du jeton, relu en base (D-16)', async () => {
+    const token = await signToken();
+    const client = new Client({ name: 'test-client', version: '1.0.0' });
+    const transport = new StreamableHTTPClientTransport(new URL(`${TEST_ORIGIN}/mcp`), {
+      fetch: createTestFetch({ port: app.port, host: HOST }),
+      requestInit: { headers: { authorization: `Bearer ${token}` } },
+    });
+    await client.connect(transport);
+    try {
+      const result = await client.callTool({ name: 'get_household_context', arguments: {} });
+      // Claude peut omettre `arguments` pour un outil sans paramètre : même identité.
+      const bare = await client.callTool({ name: 'get_household_context' });
+      expect(bare.structuredContent).toEqual(result.structuredContent);
+      expect(result.isError).toBeUndefined();
+      expect(result.structuredContent).toMatchObject({
+        member: {
+          id: memberId,
+          display_name: 'Alice',
+          email: 'alice@example.test',
+          role: 'admin',
+        },
+        household: { name: 'Foyer Dupont', currency: 'EUR' },
+        other_members: [],
+        accounts: [],
+        write_policy: { status: 'not_configured' },
+      });
+    } finally {
+      await client.close();
+    }
   });
 });

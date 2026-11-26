@@ -16,7 +16,7 @@ export interface Verdict {
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
 /** Ce que la sonde TLS apprend de la poignée de main : la chaîne est-elle valide pour l'hôte, jusqu'à quand. */
-interface TlsProbeResult {
+export interface TlsProbeResult {
   readonly authorized: boolean;
   /** Fin de validité du certificat de l'hôte ; `undefined` si le serveur n'en a pas présenté. */
   readonly validTo: Temporal.Instant | undefined;

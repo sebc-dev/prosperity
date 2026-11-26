@@ -5,14 +5,13 @@ import {
   createInvitation,
   listInvitations,
   revokeInvitation,
-  verifyStepUp,
 } from '../../modules/identity/public.ts';
 import type { InvitationDeps } from '../../modules/identity/public.ts';
-import { parseAssertion } from '../assertion-body.ts';
 import { nonceOf } from './admin-headers.ts';
 import { renderInvitationsPage } from './pages/invitations-page.ts';
 import type { CreatedInvitation } from './pages/invitations-page.ts';
-import { adminOf, requireAdminSession } from './session-routes.ts';
+import { requireAdminSession } from './session-routes.ts';
+import { confirmStepUp } from './stepup-routes.ts';
 import type { AdminActDeps } from './stepup-routes.ts';
 
 /** Dépendances des routes d'invitation : la garde, le step-up et les services d'invitation. */
@@ -33,10 +32,6 @@ const CreateBody = z.object({
 });
 
 const RevokeBody = z.object({ assertion: z.unknown().optional() });
-
-function refuseStepUp(res: Response): void {
-  res.status(403).json({ error: 'step_up_required' });
-}
 
 async function showInvitations(
   deps: InvitationRoutesDeps,
@@ -65,22 +60,15 @@ async function create(deps: InvitationRoutesDeps, req: Request, res: Response): 
     res.status(400).json({ error: 'invalid_request' });
     return;
   }
-  const assertion = parseAssertion(body.data.assertion);
-  if (assertion === undefined) {
-    refuseStepUp(res);
-    return;
-  }
-  const admin = adminOf(res);
   const { emailLabel, displayName } = body.data;
   const input = { emailLabel, displayName };
-  const stepUp = await verifyStepUp(
-    deps.stepUp,
-    admin,
+  const admin = await confirmStepUp(
+    deps,
+    res,
     { action: CREATE_ACTION, params: input },
-    assertion,
+    body.data.assertion,
   );
-  if (!stepUp.ok) {
-    refuseStepUp(res);
+  if (admin === undefined) {
     return;
   }
   const created = await createInvitation(deps.invitations, admin, input);
@@ -102,20 +90,13 @@ async function revoke(deps: InvitationRoutesDeps, req: Request, res: Response): 
     res.status(400).json({ error: 'invalid_request' });
     return;
   }
-  const assertion = parseAssertion(body.data.assertion);
-  if (assertion === undefined) {
-    refuseStepUp(res);
-    return;
-  }
-  const admin = adminOf(res);
-  const stepUp = await verifyStepUp(
-    deps.stepUp,
-    admin,
+  const admin = await confirmStepUp(
+    deps,
+    res,
     { action: REVOKE_ACTION, params: { invitationId } },
-    assertion,
+    body.data.assertion,
   );
-  if (!stepUp.ok) {
-    refuseStepUp(res);
+  if (admin === undefined) {
     return;
   }
   const revoked = await revokeInvitation(deps.invitations, admin, invitationId);

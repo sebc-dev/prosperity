@@ -2,8 +2,14 @@ import express from 'express';
 import type { Request, Response, Router } from 'express';
 import { rateLimit } from 'express-rate-limit';
 import { z } from 'zod';
-import { startStepUp } from '../../modules/identity/public.ts';
-import type { AdminSessionDeps, StepUpDeps } from '../../modules/identity/public.ts';
+import { startStepUp, verifyStepUp } from '../../modules/identity/public.ts';
+import type {
+  AdminSessionDeps,
+  Principal,
+  StepUpAct,
+  StepUpDeps,
+} from '../../modules/identity/public.ts';
+import { parseAssertion } from '../assertion-body.ts';
 import { adminOf, requireAdminSession } from './session-routes.ts';
 
 /** Dépendances des actes d'admin : la garde de session et le step-up qui lie chaque acte. */
@@ -43,6 +49,28 @@ async function options(deps: AdminActDeps, req: Request, res: Response): Promise
     return;
   }
   res.json(started.value);
+}
+
+/**
+ * Vérifie le step-up d'un acte : l'assertion jointe à la requête doit répondre à un nonce émis pour
+ * cet admin, cette action et ces paramètres. Rend l'admin qui agit ; sinon répond 403 (sans dire
+ * pourquoi) et rend `undefined` : l'appelant n'écrit alors rien.
+ */
+export async function confirmStepUp(
+  deps: AdminActDeps,
+  res: Response,
+  act: StepUpAct,
+  rawAssertion: unknown,
+): Promise<Principal | undefined> {
+  const admin = adminOf(res);
+  const assertion = parseAssertion(rawAssertion);
+  const verified =
+    assertion === undefined ? undefined : await verifyStepUp(deps.stepUp, admin, act, assertion);
+  if (verified?.ok !== true) {
+    res.status(403).json({ error: 'step_up_required' });
+    return undefined;
+  }
+  return admin;
 }
 
 /**

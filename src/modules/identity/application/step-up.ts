@@ -6,7 +6,8 @@ import type {
 import type { Clock } from '../../../shared/clock.ts';
 import type { Result } from '../../../shared/result.ts';
 import type { Principal } from '../domain/member.ts';
-import { acceptsSignCounter, challengeFromClientData, passkeyState } from '../domain/passkey.ts';
+import { challengeFromClientData, passkeyState } from '../domain/passkey.ts';
+import { checkAssertion } from './assertion.ts';
 import { constantTimeEqual } from './secrets.ts';
 import type {
   MemberDirectory,
@@ -159,20 +160,12 @@ async function verifyAssertion(
   if (passkey.memberId !== actor.memberId) {
     return { ok: false, error: 'passkey-not-owned' };
   }
-  const verification = await deps.ceremonies.verifyAuthentication({
+  return checkAssertion(deps, {
     response: assertion,
     expectedChallenge: nonce,
     expectedOrigin: deps.adminOrigin,
-    credential: passkey,
+    passkey,
   });
-  if (!verification.verified) {
-    return { ok: false, error: 'verification-failed' };
-  }
-  if (!acceptsSignCounter(passkey.counter, verification.newCounter)) {
-    return { ok: false, error: 'counter-regression' };
-  }
-  await deps.passkeys.recordUse(passkey.id, verification.newCounter, deps.clock.now());
-  return { ok: true, value: undefined };
 }
 
 /**

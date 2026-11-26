@@ -169,3 +169,130 @@ describe('traceur : fin du bootstrap puis connexion avec la passkey créée', ()
     });
   });
 });
+
+/** Foyer d'Alice (admin) avec une passkey supplémentaire par rôle à éprouver. */
+async function seedOther(
+  fixture: Fixture,
+  input: { readonly role: 'admin' | 'member'; readonly status?: 'active' | 'revoked' },
+): Promise<VirtualAuthenticator> {
+  const authenticator = fixture.authenticator();
+  const memberId = await seedMember(fixture.db, {
+    displayName: 'Dora',
+    email: 'dora@example.test',
+    role: input.role,
+    ...(input.status === undefined ? {} : { status: input.status }),
+  });
+  await seedPasskey(fixture.db, memberId, authenticator);
+  return authenticator;
+}
+
+describe('refus des non-admins', () => {
+  it('[admin-session:member-refused] un `member` qui réussit la cérémonie reçoit 403, sans cookie ni session', async () => {
+    await withFixture({}, async (fixture) => {
+      await seedHouseholdOfThree(fixture);
+      const dora = await seedOther(fixture, { role: 'member' });
+
+      const verified = await login(fixture, dora);
+
+      expect(verified.status).toBe(403);
+      expect(verified.headers['set-cookie']).toBeUndefined();
+      expect(await sessionRows(fixture.db)).toHaveLength(0);
+    });
+  });
+
+  it('[admin-session:revoked-admin-refused] un admin révoqué ne reçoit ni cookie ni session', async () => {
+    await withFixture({}, async (fixture) => {
+      await seedHouseholdOfThree(fixture);
+      const revoked = await seedOther(fixture, { role: 'admin', status: 'revoked' });
+
+      const verified = await login(fixture, revoked);
+
+      expect(verified.status).toBe(401);
+      expect(verified.headers['set-cookie']).toBeUndefined();
+      expect(await sessionRows(fixture.db)).toHaveLength(0);
+    });
+  });
+
+  it('[admin-session:public-origin-refused] une assertion produite pour l’origine publique est refusée', async () => {
+    await withFixture({}, async (fixture) => {
+      const { alice } = await seedHouseholdOfThree(fixture);
+      const options = await fixture.client.post('/login/options', {});
+
+      const verified = await fixture.client.post(
+        '/login/verify',
+        alice.authenticate(Challenge.parse(JSON.parse(options.text)), {
+          origin: fixture.config.publicOrigin,
+        }),
+      );
+
+      expect(verified.status).toBe(401);
+      expect(verified.headers['set-cookie']).toBeUndefined();
+    });
+  });
+});
+
+describe('vie de la session', () => {
+  it('[admin-session:logout] POST /logout révoque la session : `/` redirige ensuite vers `/login`', async () => {
+    await withFixture({}, async (fixture) => {
+      const { alice } = await seedHouseholdOfThree(fixture);
+      const cookie = sessionCookie(await login(fixture, alice));
+      expect((await fixture.client.get('/', { cookie })).status).toBe(200);
+
+      const out = await fixture.client.post('/logout', {}, { cookie });
+      const after = await fixture.client.get('/', { cookie });
+
+      expect(out.status).toBe(200);
+      expect(after.status).toBe(303);
+      expect(after.headers['location']).toBe('/login');
+      expect(await sessionRows(fixture.db)).toHaveLength(1);
+      const revoked = await sql<{ n: number }>`
+        SELECT count(*)::int AS n FROM prosperity.admin_sessions WHERE revoked_at IS NOT NULL`.execute(
+        fixture.db,
+      );
+      expect(revoked.rows[0]?.n).toBe(1);
+    });
+  });
+
+  it('[admin-session:idle-expiry] 10 minutes d’inactivité : session refusée ; 9 minutes : acceptée', async () => {
+    await withFixture({}, async (fixture) => {
+      const { alice } = await seedHouseholdOfThree(fixture);
+      const cookie = sessionCookie(await login(fixture, alice));
+
+      fixture.admin.clock.advance({ minutes: 9 });
+      expect((await fixture.client.get('/', { cookie })).status).toBe(200);
+      fixture.admin.clock.advance({ minutes: 10 });
+      const expired = await fixture.client.get('/', { cookie });
+
+      expect(expired.status).toBe(303);
+      expect(expired.headers['location']).toBe('/login');
+    });
+  });
+
+  it('[admin-session:revoked-after-login] un admin révoqué après sa connexion perd sa session', async () => {
+    await withFixture({}, async (fixture) => {
+      const { alice } = await seedHouseholdOfThree(fixture);
+      const cookie = sessionCookie(await login(fixture, alice));
+      await sql`
+        UPDATE prosperity.members SET status = 'revoked', revoked_at = now() WHERE role = 'admin'`.execute(
+        fixture.db,
+      );
+
+      const after = await fixture.client.get('/', { cookie });
+
+      expect(after.status).toBe(303);
+      expect(after.headers['location']).toBe('/login');
+    });
+  });
+
+  it('[admin-session:bad-cookie] un cookie absent, mal formé ou inconnu redirige vers `/login`', async () => {
+    await withFixture({}, async (fixture) => {
+      await seedHouseholdOfThree(fixture);
+      const cookies = [undefined, `${COOKIE_NAME}=court`, `${COOKIE_NAME}=${'A'.repeat(43)}`];
+
+      for (const cookie of cookies) {
+        const response = await fixture.client.get('/', cookie === undefined ? {} : { cookie });
+        expect([response.status, response.headers['location']]).toEqual([303, '/login']);
+      }
+    });
+  });
+});

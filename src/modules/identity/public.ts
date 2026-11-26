@@ -1,7 +1,7 @@
 export { createMemberDirectory } from './adapters/db/member-directory.ts';
+export type { HouseholdContextView } from './domain/context-view.ts';
 export type {
   HouseholdContextError,
-  HouseholdContextView,
   IdentityServices,
 } from './application/identity-services.ts';
 export { createIdentityServices } from './application/identity-services.ts';

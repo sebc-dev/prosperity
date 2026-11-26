@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeMemberDirectory } from '../../../../test/support/identity-fakes.ts';
 import type { FakeDirectoryOptions } from '../../../../test/support/identity-fakes.ts';
-import { createIdentityServices, orderOtherMembers } from './identity-services.ts';
+import { buildContextView } from '../domain/context-view.ts';
+import { createIdentityServices } from './identity-services.ts';
 
 const ALICE = '01900000-0000-7000-8000-00000000000a';
 const BEA = '01900000-0000-7000-8000-00000000000b';
@@ -142,26 +143,35 @@ describe('other_members', () => {
   });
 });
 
-describe('orderOtherMembers', () => {
-  const camilleD = { id: DENIS, displayName: 'Camille' };
-  const camilleC = { id: CARL, displayName: 'Camille' };
-
-  it('ordonne deux homonymes par identifiant croissant, quel que soit l’ordre d’entrée', () => {
-    expect(orderOtherMembers([camilleD, camilleC])).toEqual([camilleC, camilleD]);
-    expect(orderOtherMembers([camilleC, camilleD])).toEqual([camilleC, camilleD]);
-  });
-
-  it('range par nom avant l’identifiant, avec la collation française', () => {
-    const zoe = { id: ALICE, displayName: 'Zoé' };
-    const eleonore = { id: BEA, displayName: 'Éléonore' };
-    const emma = { id: CARL, displayName: 'Emma' };
-    expect(orderOtherMembers([zoe, emma, eleonore])).toEqual([eleonore, emma, zoe]);
-  });
-
-  it('ne modifie pas la liste reçue et rend une liste vide pour une liste vide', () => {
-    const input = [camilleD, camilleC];
-    orderOtherMembers(input);
-    expect(input).toEqual([camilleD, camilleC]);
-    expect(orderOtherMembers([])).toEqual([]);
+describe('délégation à buildContextView', () => {
+  it('rend exactement la vue du domaine pour les données de l’annuaire', async () => {
+    const services = servicesWith({
+      household: HOUSEHOLD,
+      members: [
+        { id: ALICE, displayName: 'Alice', email: 'alice@example.test', role: 'admin' },
+        { id: BEA, displayName: 'Béa', email: 'bea@example.test' },
+        { id: CARL, displayName: 'Carl' },
+        { id: DENIS, displayName: 'Denis', status: 'revoked' },
+      ],
+    });
+    const result = await services.getHouseholdContext({ memberId: BEA, role: 'member' });
+    expect(result).toEqual({
+      ok: true,
+      value: buildContextView(
+        HOUSEHOLD,
+        {
+          id: BEA,
+          displayName: 'Béa',
+          email: 'bea@example.test',
+          role: 'member',
+          locale: 'fr-FR',
+          timezone: 'Europe/Paris',
+        },
+        [
+          { id: ALICE, displayName: 'Alice' },
+          { id: CARL, displayName: 'Carl' },
+        ],
+      ),
+    });
   });
 });

@@ -27,9 +27,13 @@ const RegistrationBody = z.object({
 /** Réponse validée au format `@simplewebauthn`, ou `undefined` si le corps n'a pas la forme attendue. */
 export function parseRegistration(body: unknown): RegistrationResponseJSON | undefined {
   const parsed = RegistrationBody.safeParse(body);
-  if (!parsed.success) {
-    return undefined;
-  }
-  const { id, rawId, type, response } = parsed.data;
-  return { id, rawId, type, clientExtensionResults: {}, response };
+  return parsed.success
+    ? {
+        id: parsed.data.id,
+        rawId: parsed.data.rawId,
+        type: parsed.data.type,
+        clientExtensionResults: {},
+        response: parsed.data.response,
+      }
+    : undefined;
 }

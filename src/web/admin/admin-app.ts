@@ -1,7 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { hostHeaderValidation } from '@modelcontextprotocol/express';
 import express from 'express';
-import type { Express, NextFunction, Request, Response } from 'express';
+import type { ErrorRequestHandler, Express, Request, Response } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { z } from 'zod';
@@ -39,6 +39,26 @@ function statusOf(error: unknown): number {
   return parsed.success ? parsed.data.status : 500;
 }
 
+function notFound(_req: Request, res: Response): void {
+  res.status(404).json({ error: 'not_found' });
+}
+
+/** Réponse aux erreurs : le 4xx porté par l'erreur ou un 500 journalisé (jamais le corps de la requête). */
+function failureReply(logger: Logger): ErrorRequestHandler {
+  return (error, _req, res, next) => {
+    if (res.headersSent) {
+      next(error);
+      return;
+    }
+    const status = statusOf(error);
+    const clientFault = status < 500;
+    if (!clientFault) {
+      logger.error({ err: error }, 'erreur non gérée sur l application d admin');
+    }
+    res.status(status).json({ error: clientFault ? 'invalid_request' : 'server_error' });
+  };
+}
+
 /**
  * Application HTTP de l'écoute d'admin (D-10, D-11), distincte de l'application publique : ni `/mcp`
  * ni le serveur d'autorisation n'y existent, et ses routes n'existent pas sur l'application publique.
@@ -56,19 +76,7 @@ export function createAdminApp(deps: AdminAppDeps): Express {
   app.use('/assets', createAssetRoutes(ADMIN_SCRIPTS));
   app.use(createBootstrapRoutes(deps.bootstrap));
 
-  app.use((_req: Request, res: Response) => {
-    res.status(404).json({ error: 'not_found' });
-  });
-  app.use((error: unknown, _req: Request, res: Response, next: NextFunction) => {
-    if (res.headersSent) {
-      next(error);
-      return;
-    }
-    const status = statusOf(error);
-    if (status === 500) {
-      deps.logger.error({ err: error }, 'erreur non gérée sur l application d admin');
-    }
-    res.status(status).json({ error: status === 500 ? 'server_error' : 'invalid_request' });
-  });
+  app.use(notFound);
+  app.use(failureReply(deps.logger));
   return app;
 }

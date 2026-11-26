@@ -86,7 +86,7 @@ Plans:
   3. Un diagnostic lancé depuis Internet confirme les exigences claude.ai : `401` avec `resource_metadata` sur `POST /mcp` sans jeton ; Streamable HTTP sans état de session ; PRM et AS conformes ; A record IPv4 public ; aucune redirection inter-hôtes ; endpoints d'auth sous 10 s ; DCR refusé et tout client hors claude.ai/claude.com refusé ; seules les routes MCP, OAuth et `.well-known` publiques. Une sonde externe alerte quand le connecteur devient injoignable.
   4. Un admin révoque un membre ou en promeut un autre admin (acte séparé et audité). Le jeton du membre révoqué est rejeté dès l'appel suivant, et un jeton dont l'audience ne correspond pas à l'URL canonique est refusé. Le snapshot versionné de `tools/list`, relu par un humain, ne contient aucun argument d'identifiant de membre.
   5. Spike MCP Apps : une MCP App minimale servie par le connecteur s'affiche dans claude.ai pour les deux membres, et un outil `visibility: ["app"]` y est appelable sans apparaître dans la liste vue par le modèle. Si l'essai échoue, l'échec est constaté et le repli (page d'approbation hors bande) est consigné comme décision avant la phase 5.
-**Plans**: 8/27 plans executed
+**Plans**: 9/27 plans executed
 **UI hint**: yes
 
 Plans:
@@ -108,7 +108,7 @@ Plans:
 - [x] 02-09-PLAN.md — Bootstrap du premier admin au niveau application : secret à usage unique, transaction auditée, audit en ajout seul (migration 0004) (vague 4)
 
 **Wave 5** *(blocked on Wave 4 completion)*
-- [ ] 02-10-PLAN.md — Traceur serveur d'autorisation : `oidc-provider` embarqué, de `/authorize` au jeton par passkey et consentement, pages sûres (vague 5)
+- [x] 02-10-PLAN.md — Traceur serveur d'autorisation : `oidc-provider` embarqué, de `/authorize` au jeton par passkey et consentement, pages sûres (vague 5)
 
 **Wave 6** *(blocked on Wave 5 completion)*
 - [ ] 02-11-PLAN.md — Refresh rotatif 30/90 j (D-14), consentement mémorisé (D-09), passkey à chaque autorisation (D-15), scripts navigateur servis ; gate complète (vague 6)
@@ -265,7 +265,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Socle et quality gate | 15/15 | Complete    | 2026-11-25 |
-| 2. Connecteur Claude et identité du foyer | 8/27 | In Progress | - |
+| 2. Connecteur Claude et identité du foyer | 9/27 | In Progress | - |
 | 3. Comptes cloisonnés et catégories | 0/TBD | Not started | - |
 | 4. Saisie conversationnelle et soldes | 0/TBD | Not started | - |
 | 5. Politique d'écriture et confirmation hors modèle | 0/TBD | Not started | - |

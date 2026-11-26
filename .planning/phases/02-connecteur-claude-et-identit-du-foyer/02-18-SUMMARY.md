@@ -22,13 +22,13 @@ provides:
 affects: [02-19, 02-20, 02-22, 02-26]
 
 plan_head_before: 0785bdaa3b75d015291be5691f0c050276aa8f36
-plan_head_after: 455eb0d83ff4255731d9fcf76ddf8361c46331e5
-commits: 2
+plan_head_after: faa266f233566b567ccc93918d8ee688e9c8cba2
+commits: 4
 
 actuals:
   tokens: 48000
   tasks: 2
-  commits: 2
+  commits: 4
 
 tech-stack:
   added: []
@@ -109,6 +109,13 @@ status: complete
 - **Files modified:** test/support/app.ts
 - **Commit:** 39bea2f
 
+**3. [Rule 1 - Bug] Nouveau clone relevé par la gate de duplication**
+- **Found during:** vérification finale (`pnpm quality`)
+- **Issue:** la clôture du login (`interactionResult` avec `remember: false` puis `{ redirectTo }`) était écrite deux fois dans `interactions.ts` (passkey et invitation) : `duplication` en échec (`new-clone`).
+- **Fix:** helper `completeLogin` partagé par les deux routes.
+- **Files modified:** src/web/interactions.ts
+- **Commit:** faa266f
+
 ### Choix d'interprétation
 
 - Le plan dit « même corps » pour expiré/révoqué/consommé ; il est étendu au code mal formé, à l'interaction inconnue mise à part. Les échecs d'enrôlement WebAuthn restent distincts (`registration_failed`) pour que l'invité sache qu'il doit recommencer sa création de passkey, sans que cela renseigne sur le code.
@@ -132,3 +139,8 @@ None : les deux routes sont celles du modèle de menaces (T-02-37, T-02-38) ; au
 - `mise exec -- pnpm exec vitest run --project integration test/invitations.int.test.ts test/oauth-e2e.int.test.ts` : passe (la tâche 1 relance aussi `interaction-assets`, `invitation-refusals`).
 - `pnpm exec vitest run src/web` : 173 tests passent (public-routes et ingress inclus).
 - `tsc --noEmit`, ESLint `--max-warnings 0` et Biome sur les fichiers touchés : propres.
+- `mise exec -- pnpm quality` : verdict `pass` (profil full) ; `lint-security` reste advisory (217, inchangé) ; `duplication` passe (4 clones de tests antérieurs, advisory) ; le snapshot `tools/list` est inchangé.
+
+## Self-Check: PASSED
+
+Fichiers créés présents (`test/invitations.int.test.ts`, `test/invitation-refusals.int.test.ts`, `test/support/invitation-journey.ts`) ; commits 39bea2f, 455eb0d, faa266f présents dans l'historique.

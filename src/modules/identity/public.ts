@@ -25,11 +25,8 @@ export { finishBootstrap, startBootstrap } from './application/bootstrap.ts';
 export { createInvitationStore } from './adapters/db/invitation-store.ts';
 export type {
   CheckCodeError,
-  CreateInvitationError,
   InvitationDeps,
-  InvitationSummary,
   RedeemInvitationError,
-  RevokeInvitationError,
 } from './application/invitations.ts';
 export {
   checkCode,

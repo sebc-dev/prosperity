@@ -23,7 +23,7 @@ export const INPUT = { householdName: 'Foyer', displayName: 'Alice', email: 'ali
 
 type Verification = Awaited<ReturnType<WebAuthnCeremonies['verifyRegistration']>>;
 
-interface IssuedChallenge {
+export interface IssuedChallenge {
   readonly challenge: string;
   readonly purpose: ChallengePurpose;
   readonly context: ChallengeContext;
@@ -64,7 +64,7 @@ const VERIFIED: Verification = {
   deviceType: 'multiDevice',
 };
 
-function fakeChallenges(issued: IssuedChallenge[]): ChallengeStore {
+export function fakeChallenges(issued: IssuedChallenge[]): ChallengeStore {
   return {
     save: (challenge) => {
       issued.push({ ...challenge, consumed: false });

@@ -24,7 +24,7 @@ import { seedHousehold, seedMember } from './members.ts';
 import { createVirtualAuthenticator } from './virtual-authenticator.ts';
 
 const APP_ROLE = 'prosperity_app';
-export const NOW = Temporal.Instant.from('2026-06-01T12:00:00Z');
+const NOW = Temporal.Instant.from('2026-06-01T12:00:00Z');
 
 /** Base migrée avec un foyer et un admin, ouverte sous le rôle applicatif, horloge figée. */
 export interface InvitationFixture {
@@ -40,7 +40,7 @@ export interface InvitationFixture {
   readonly drop: () => Promise<void>;
 }
 
-export async function openInvitationFixture(): Promise<InvitationFixture> {
+async function openInvitationFixture(): Promise<InvitationFixture> {
   const config = await testConfig();
   const created = await createTestDatabase();
   const app = openDatabase(databaseUri(inject('pgAdminUri'), created.name), APP_ROLE);

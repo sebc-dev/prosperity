@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Prosperity — essai MCP Apps</title>
+    <style>
+      body {
+        font-family: system-ui, sans-serif;
+        margin: 1rem;
+      }
+      #result {
+        margin-top: 0.75rem;
+        white-space: pre-wrap;
+      }
+      #result[data-state='error'] {
+        color: #b00020;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Prosperity — essai MCP Apps</h1>
+    <p>Membre connecté : <strong id="member-name">en attente de Claude…</strong></p>
+    <button type="button" id="ping" disabled>Vérifier mon identité</button>
+    <div id="result" role="status"></div>
+    <script type="module" src="./main.js"></script>
+  </body>
+</html>

@@ -42,7 +42,7 @@ interface PasskeysTable {
 interface WebauthnChallengesTable {
   id: Generated<string>;
   challenge: string;
-  purpose: 'authentication' | 'registration';
+  purpose: 'authentication' | 'registration' | 'bootstrap';
   /** `jsonb` : lu déjà décodé par `pg`, écrit en texte JSON. */
   context: ColumnType<unknown, string | undefined, string>;
   expires_at: Instant;
@@ -62,12 +62,34 @@ interface OidcPayloadsTable {
   consumed_at: NullableInstant;
 }
 
+interface AuditLogTable {
+  id: Generated<string>;
+  occurred_at: Instant;
+  actor_member_id: string | null;
+  actor_kind: 'member' | 'cli' | 'bootstrap';
+  action: string;
+  target_member_id: string | null;
+  /** `jsonb` : écrit en texte JSON. */
+  details: ColumnType<unknown, string, string>;
+}
+
+interface AdminSessionsTable {
+  id: Generated<string>;
+  token_hash: ColumnType<Uint8Array, Uint8Array, Uint8Array>;
+  member_id: string;
+  created_at: Instant;
+  last_seen_at: Instant;
+  revoked_at: NullableInstant;
+}
+
 interface IdentityTableMap {
   'prosperity.household': HouseholdTable;
   'prosperity.members': MembersTable;
   'prosperity.passkeys': PasskeysTable;
   'prosperity.webauthn_challenges': WebauthnChallengesTable;
   'prosperity.oidc_payloads': OidcPayloadsTable;
+  'prosperity.audit_log': AuditLogTable;
+  'prosperity.admin_sessions': AdminSessionsTable;
 }
 
 /**
@@ -121,6 +143,16 @@ export const IDENTITY_COLUMNS = {
     'expires_at',
     'consumed_at',
   ],
+  audit_log: [
+    'id',
+    'occurred_at',
+    'actor_member_id',
+    'actor_kind',
+    'action',
+    'target_member_id',
+    'details',
+  ],
+  admin_sessions: ['id', 'token_hash', 'member_id', 'created_at', 'last_seen_at', 'revoked_at'],
 } as const satisfies {
   readonly [Name in IdentityTableName]: readonly (keyof IdentityTables[`prosperity.${Name}`])[];
 };

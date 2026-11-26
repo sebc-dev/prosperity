@@ -63,7 +63,8 @@ export interface PasskeyStore {
   recordUse(credentialId: string, counter: number, usedAt: Temporal.Instant): Promise<void>;
 }
 
-export type ChallengePurpose = 'authentication' | 'registration';
+/** `bootstrap` : enrôlement du premier admin, jamais utilisable pour une connexion ou un autre enrôlement. */
+export type ChallengePurpose = 'authentication' | 'registration' | 'bootstrap';
 
 /** Contexte attaché à un défi à son émission (JSON), rendu à sa consommation. */
 export type ChallengeContext = Readonly<Record<string, unknown>>;
@@ -125,4 +126,68 @@ export interface WebAuthnCeremonies {
     readonly expectedChallenge: string;
     readonly expectedOrigin: string;
   }): Promise<VerifiedRegistration>;
+}
+
+interface NewMember {
+  /** Réservé d'avance par `reserveMemberId` : c'est le `userID` de la passkey enrôlée. */
+  readonly id: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly role: Role;
+  readonly createdAt: Temporal.Instant;
+}
+
+interface NewPasskey {
+  readonly memberId: string;
+  /** Identifiant WebAuthn en base64url. */
+  readonly credentialId: string;
+  readonly publicKey: Uint8Array<ArrayBuffer>;
+  readonly counter: number;
+  readonly transports: readonly string[];
+  readonly backedUp: boolean;
+  readonly deviceType: PasskeyDeviceType;
+  readonly createdAt: Temporal.Instant;
+}
+
+/** Qui a agi : un membre, l'outil d'exploitation en ligne de commande ou le bootstrap. */
+type AuditActor =
+  | { readonly kind: 'member'; readonly memberId: string }
+  | { readonly kind: 'cli' | 'bootstrap' };
+
+/** Acte d'administration à tracer. `details` ne contient jamais de secret. */
+interface AuditEntry {
+  readonly occurredAt: Temporal.Instant;
+  readonly actor: AuditActor;
+  /** Verbe pointé, par exemple `household.bootstrap`. */
+  readonly action: string;
+  readonly targetMemberId?: string;
+  readonly details: Readonly<Record<string, unknown>>;
+}
+
+/** Journal d'audit en ajout seul : aucune lecture, modification ni suppression par l'application. */
+export interface AuditStore {
+  append(entry: AuditEntry): Promise<void>;
+}
+
+/** Écritures d'une transaction : tout ce qui est fait ici est validé ou annulé ensemble. */
+export interface IdentityTransaction {
+  /**
+   * Crée le foyer singleton. `false` si un foyer existe déjà (y compris créé par une transaction
+   * concurrente : l'insertion attend alors la fin de celle-ci), sans rien écrire.
+   */
+  createHousehold(input: {
+    readonly name: string;
+    readonly initializedAt: Temporal.Instant;
+  }): Promise<boolean>;
+  createMember(member: NewMember): Promise<void>;
+  addPasskey(passkey: NewPasskey): Promise<void>;
+  readonly audit: AuditStore;
+}
+
+/** Unité de travail : les dépôts passés à `work` sont liés à une seule transaction. */
+export interface UnitOfWork {
+  /** Réserve l'identifiant (UUIDv7) d'un futur membre, avant sa création. */
+  reserveMemberId(): Promise<string>;
+  /** Exécute `work` en une transaction ; une exception de `work` l'annule. */
+  transact<T>(work: (tx: IdentityTransaction) => Promise<T>): Promise<T>;
 }

@@ -27,15 +27,15 @@ export interface IdentityServices {
   ): Promise<Result<HouseholdContextView, HouseholdContextError>>;
 }
 
-function compareText(a: string, b: string): number {
-  if (a === b) {
-    return 0;
-  }
-  return a < b ? -1 : 1;
-}
-
-function byNameThenId(a: OtherMemberRecord, b: OtherMemberRecord): number {
-  return a.displayName.localeCompare(b.displayName, 'fr') || compareText(a.id, b.id);
+/**
+ * Ordre stable des autres membres : nom affiché (collation française), puis identifiant
+ * (UUIDv7 en hexadécimal minuscule : l'ordre lexical suit l'ordre de création) pour départager
+ * deux homonymes.
+ */
+export function orderOtherMembers(others: readonly OtherMemberRecord[]): OtherMemberRecord[] {
+  return others.toSorted(
+    (a, b) => a.displayName.localeCompare(b.displayName, 'fr') || a.id.localeCompare(b.id, 'en'),
+  );
 }
 
 export function createIdentityServices(deps: { directory: MemberDirectory }): IdentityServices {
@@ -65,10 +65,9 @@ export function createIdentityServices(deps: { directory: MemberDirectory }): Id
             role: member.role,
           },
           household: { name: household.name, currency: 'EUR' },
-          other_members: others
-            .filter((other) => other.id !== member.id)
-            .toSorted(byNameThenId)
-            .map((other) => ({ display_name: other.displayName })),
+          other_members: orderOtherMembers(others.filter((other) => other.id !== member.id)).map(
+            (other) => ({ display_name: other.displayName }),
+          ),
           preferences: { locale: member.locale, timezone: member.timezone },
           accounts: [],
           write_policy: { status: 'not_configured' },

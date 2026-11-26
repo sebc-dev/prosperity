@@ -43,8 +43,6 @@ export function createMemberDirectory(db: Kysely<unknown>): MemberDirectory {
         .select(['id', 'display_name'])
         .where('id', '<>', memberId)
         .where('status', '=', 'active')
-        .orderBy('display_name')
-        .orderBy('id')
         .execute();
       return rows.map((row) => ({ id: row.id, displayName: row.display_name }));
     },

@@ -1,0 +1,14 @@
+export { createMemberDirectory } from './adapters/db/member-directory.ts';
+export type {
+  HouseholdContextError,
+  HouseholdContextView,
+  IdentityServices,
+} from './application/identity-services.ts';
+export { createIdentityServices } from './application/identity-services.ts';
+export type {
+  HouseholdRecord,
+  MemberDirectory,
+  MemberRecord,
+  OtherMemberRecord,
+} from './application/ports.ts';
+export type { MemberStatus, Principal, Role } from './domain/member.ts';

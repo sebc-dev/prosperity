@@ -6,9 +6,22 @@ import type { Config } from '../config/index.ts';
 import { createMcpAuth, createTokenVerifier } from '../mcp/auth.ts';
 import { createMcpRequestHandler } from '../mcp/server.ts';
 import type { McpAppsSpike } from '../mcp/server.ts';
-import { createIdentityServices, createMemberDirectory } from '../modules/identity/public.ts';
+import {
+  createChallengeStore,
+  createIdentityServices,
+  createMemberDirectory,
+  createOidcAdapterFactory,
+  createPasskeyStore,
+  createSimpleWebAuthnCeremonies,
+} from '../modules/identity/public.ts';
+import type { IdentityServices } from '../modules/identity/public.ts';
+import { createProvider } from '../oauth/provider.ts';
 import type { Clock } from '../shared/clock.ts';
+import { createInteractionRoutes } from '../web/interactions.ts';
 import { createPublicApp } from '../web/public-app.ts';
+
+/** Nom du site affiché par les gestionnaires de passkeys. */
+const RP_NAME = 'Prosperity';
 
 /**
  * Spike MCP Apps : `undefined` si le drapeau vaut `off`. Le HTML est lu au démarrage (ou injecté par
@@ -33,9 +46,31 @@ function spikeOf(config: Config, injectedHtml: string | undefined): McpAppsSpike
   return { mode: config.mcpAppsSpike, mcpUrl: config.mcpUrl, html };
 }
 
+/** Serveur d'autorisation : un jeton n'est émis ni renouvelé que pour un membre actif (relu en base). */
+function composeProvider(deps: {
+  readonly config: Config;
+  readonly db: Kysely<unknown>;
+  readonly clock: Clock;
+  readonly logger: Logger;
+  readonly identity: IdentityServices;
+  readonly clientName: string | undefined;
+}) {
+  return createProvider({
+    config: deps.config,
+    adapterFactory: createOidcAdapterFactory(deps.db, deps.clock),
+    findAccount: async (_ctx, memberId) =>
+      (await deps.identity.resolveActivePrincipal(memberId)) === undefined
+        ? undefined
+        : { accountId: memberId, claims: () => ({ sub: memberId }) },
+    logger: deps.logger,
+    ...(deps.clientName === undefined ? {} : { clientName: deps.clientName }),
+  });
+}
+
 /**
  * Composition de l'application publique : services d'identité sur l'annuaire en base, vérifieur de
- * jetons (qui relit le membre à chaque requête), son gate, le transport MCP, puis l'application.
+ * jetons (qui relit le membre à chaque requête), son gate, le transport MCP, le serveur
+ * d'autorisation (adapter Postgres, cérémonie passkey de l'identité), puis l'application.
  */
 export function composePublicApp(deps: {
   readonly config: Config;
@@ -44,9 +79,20 @@ export function composePublicApp(deps: {
   readonly logger: Logger;
   /** HTML du spike injecté (tests) ; sinon lu depuis `config.mcpAppsSpikeHtml`. */
   readonly spikeHtml?: string;
+  /** `client_name` du client statique (tests de l'écran de consentement) ; jamais défini en production. */
+  readonly oauthClientName?: string;
 }): Express {
   const { config, db, clock, logger } = deps;
-  const identity = createIdentityServices({ directory: createMemberDirectory(db) });
+  const directory = createMemberDirectory(db);
+  const identity = createIdentityServices({ directory });
+  const provider = composeProvider({
+    config,
+    db,
+    clock,
+    logger,
+    identity,
+    clientName: deps.oauthClientName,
+  });
   const verifier = createTokenVerifier({
     publicJwks: config.publicJwks,
     issuer: config.issuer,
@@ -58,6 +104,18 @@ export function composePublicApp(deps: {
     config,
     auth: createMcpAuth({ verifier, mcpUrl: config.mcpUrl }),
     mcp: createMcpRequestHandler({ identity, clock }, spikeOf(config, deps.spikeHtml)),
+    interactions: createInteractionRoutes({
+      provider,
+      publicOrigin: config.publicOrigin,
+      passkeyLogin: {
+        ceremonies: createSimpleWebAuthnCeremonies({ rpId: config.rpId, rpName: RP_NAME }),
+        challenges: createChallengeStore(db),
+        passkeys: createPasskeyStore(db),
+        directory,
+        clock,
+      },
+    }),
+    oauth: provider.callback(),
     logger,
   });
 }

@@ -17,6 +17,7 @@ export { createPasskeyStore } from './adapters/db/passkey-store.ts';
 export { createSimpleWebAuthnCeremonies } from './adapters/webauthn/simplewebauthn.ts';
 export type { PasskeyLoginDeps } from './application/passkey-login.ts';
 export { finishPasskeyLogin, startPasskeyLogin } from './application/passkey-login.ts';
+export { createOidcAdapterFactory } from './adapters/db/oidc-payload-store.ts';
 export { createAuditStore } from './adapters/db/audit-store.ts';
 export { createIdentityUnitOfWork } from './adapters/db/unit-of-work.ts';
 export type { BootstrapDeps } from './application/bootstrap.ts';

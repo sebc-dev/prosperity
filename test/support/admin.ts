@@ -72,6 +72,8 @@ interface AdminRequestOverrides {
   readonly secFetchSite?: string | null;
   /** `Host` envoyé. Défaut : l'hôte d'admin (avec son port). */
   readonly host?: string;
+  /** En-tête `Cookie` envoyé (session d'admin). Défaut : aucun. */
+  readonly cookie?: string;
 }
 
 /** Client de l'application d'admin : requêtes telles que les ferait une page servie par l'origine d'admin. */
@@ -90,6 +92,7 @@ export function adminClient(
     return {
       ...(origin === null ? {} : { origin }),
       ...(site === null ? {} : { 'sec-fetch-site': site }),
+      ...(overrides.cookie === undefined ? {} : { cookie: overrides.cookie }),
     };
   };
   const host = (overrides: AdminRequestOverrides): string =>

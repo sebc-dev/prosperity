@@ -4,7 +4,7 @@ import type {
   PublicKeyCredentialRequestOptionsJSON,
   RegistrationResponseJSON,
 } from '@simplewebauthn/server';
-import type { Role } from '../domain/member.ts';
+import type { MemberStatus, Role } from '../domain/member.ts';
 
 /** Membre actif tel que relu en base. */
 export interface MemberRecord {
@@ -238,4 +238,49 @@ export interface InvitationStore {
   >;
   /** `true` si un membre (actif ou révoqué) porte déjà cette étiquette d'email, casse ignorée. */
   isEmailTaken(email: string): Promise<boolean>;
+}
+
+/** SHA-256 (32 octets) du jeton de session d'admin : seul ce condensat est stocké. */
+export type SessionTokenHash = Uint8Array<ArrayBuffer>;
+
+/** Session d'admin telle que relue en base : jamais le jeton, seulement son cycle de vie. */
+interface AdminSessionRecord {
+  readonly id: string;
+  readonly memberId: string;
+  readonly createdAt: Temporal.Instant;
+  readonly lastSeenAt: Temporal.Instant;
+  /** `undefined` tant que la session n'est pas révoquée. */
+  readonly revokedAt: Temporal.Instant | undefined;
+}
+
+export interface AdminSessionStore {
+  create(session: {
+    readonly tokenHash: SessionTokenHash;
+    readonly memberId: string;
+    readonly now: Temporal.Instant;
+  }): Promise<void>;
+  /** `undefined` pour un condensat inconnu. */
+  findByTokenHash(tokenHash: SessionTokenHash): Promise<AdminSessionRecord | undefined>;
+  /** Écrit l'instant de dernière activité d'une session non révoquée. */
+  touch(id: string, now: Temporal.Instant): Promise<void>;
+  /** Révoque la session désignée ; sans effet si elle est inconnue ou déjà révoquée. */
+  revoke(tokenHash: SessionTokenHash, now: Temporal.Instant): Promise<void>;
+}
+
+/** Membre du foyer vu par un admin : tous les statuts, avec l'étiquette d'email et le rôle. */
+export interface RosterEntry {
+  readonly id: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly role: Role;
+  readonly status: MemberStatus;
+}
+
+/**
+ * Liste complète des membres pour l'écran d'admin (actifs et révoqués). Port distinct de
+ * `MemberDirectory`, qui ne rend jamais d'email ni de rôle d'un autre membre (D-16).
+ */
+export interface MemberRoster {
+  /** Triés par nom affiché, puis par identifiant. */
+  listMembers(): Promise<readonly RosterEntry[]>;
 }

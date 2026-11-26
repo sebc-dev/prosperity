@@ -6,10 +6,12 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { z } from 'zod';
 import type { Config } from '../../config/index.ts';
-import type { BootstrapDeps } from '../../modules/identity/public.ts';
+import type { AdminSessionDeps, BootstrapDeps } from '../../modules/identity/public.ts';
 import { createAssetRoutes } from '../assets.ts';
 import { pageHeaders, sameOriginWrites } from './admin-headers.ts';
 import { createBootstrapRoutes } from './bootstrap-routes.ts';
+import { createMembersRoutes } from './members-routes.ts';
+import { createSessionRoutes } from './session-routes.ts';
 
 /**
  * Scripts des pages d'admin, table fixe résolue au chargement du module : le bundle UMD de
@@ -28,6 +30,8 @@ export interface AdminAppDeps {
   readonly config: Pick<Config, 'adminHostname' | 'adminOrigin'>;
   /** Services du bootstrap du premier admin (écoute d'admin seulement, D-10). */
   readonly bootstrap: BootstrapDeps;
+  /** Connexion par passkey, sessions et liste des membres de l'admin (D-10, D-11). */
+  readonly sessions: AdminSessionDeps;
   readonly logger: Logger;
 }
 
@@ -75,6 +79,8 @@ export function createAdminApp(deps: AdminAppDeps): Express {
 
   app.use('/assets', createAssetRoutes(ADMIN_SCRIPTS));
   app.use(createBootstrapRoutes(deps.bootstrap));
+  app.use(createSessionRoutes(deps.sessions));
+  app.use(createMembersRoutes(deps.sessions));
 
   app.use(notFound);
   app.use(failureReply(deps.logger));

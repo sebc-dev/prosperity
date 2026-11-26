@@ -1,0 +1,29 @@
+import type { RosterEntry } from '../../../modules/identity/public.ts';
+import { html } from '../../html.ts';
+import type { SafeHtml } from '../../html.ts';
+import { adminShell } from './admin-layout.ts';
+
+const ROLE_LABELS = { admin: 'administrateur', member: 'membre' } as const;
+const STATUS_LABELS = { active: 'actif', revoked: 'révoqué' } as const;
+
+/** Une ligne du tableau : toute valeur est interpolée par `html`, donc échappée. */
+function row(entry: RosterEntry): SafeHtml {
+  return html`<tr><td>${entry.displayName}</td><td>${entry.email}</td><td>${ROLE_LABELS[entry.role]}</td><td>${STATUS_LABELS[entry.status]}</td></tr>
+`;
+}
+
+/** Page d'accueil de l'admin : les membres du foyer (nom, email-étiquette, rôle, statut). */
+export function renderMembersPage(nonce: string, members: readonly RosterEntry[]): SafeHtml {
+  return adminShell(
+    { nonce, scripts: ['webauthn-browser.js', 'admin.js'] },
+    'Membres du foyer',
+    html`<h1>Membres du foyer</h1>
+<table>
+<thead><tr><th>Nom</th><th>Email (étiquette)</th><th>Rôle</th><th>Statut</th></tr></thead>
+<tbody>
+${members.map(row)}</tbody>
+</table>
+<button type="button" data-action="logout">Se déconnecter</button>
+<p id="error" role="alert"></p>`,
+  );
+}

@@ -1,4 +1,4 @@
-// Script navigateur des pages d'admin (bootstrap du premier admin).
+// Script navigateur des pages d'admin (bootstrap du premier admin, connexion, déconnexion).
 // Servi tel quel par /assets/admin.js, sous la CSP `script-src 'self'` : pas de module, pas de CDN.
 // `SimpleWebAuthnBrowser` vient de /assets/webauthn-browser.js, chargé juste avant.
 (function () {
@@ -13,6 +13,8 @@
     verification_failed: 'La passkey n’a pas pu être vérifiée.',
     not_found: 'La création du foyer n’est pas disponible.',
     forbidden_origin: 'Cette page doit être utilisée depuis son adresse d’origine.',
+    login_failed: 'Connexion refusée : la passkey n’a pas pu être vérifiée.',
+    not_admin: 'Ce compte n’est pas administrateur.',
   };
 
   function showError(message) {
@@ -90,7 +92,27 @@
       });
   }
 
-  var actions = { bootstrap: bootstrap };
+  // Connexion : assertion de la passkey (UV exigée par le serveur), puis page des membres.
+  function login() {
+    return postJson('/login/options', {})
+      .then(function (optionsJSON) {
+        return SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: optionsJSON });
+      })
+      .then(function (assertion) {
+        return postJson('/login/verify', assertion);
+      })
+      .then(function () {
+        location.assign('/');
+      });
+  }
+
+  function logout() {
+    return postJson('/logout', {}).then(function () {
+      location.assign('/login');
+    });
+  }
+
+  var actions = { bootstrap: bootstrap, login: login, logout: logout };
 
   document.addEventListener('click', function (event) {
     var button =
@@ -106,7 +128,7 @@
       setBusy(false);
       showError(
         error && error.name === 'NotAllowedError'
-          ? 'Création annulée ou refusée par votre appareil.'
+          ? 'Opération annulée ou refusée par votre appareil.'
           : 'Échec : ' + (error && error.message ? error.message : 'erreur inconnue'),
       );
     });

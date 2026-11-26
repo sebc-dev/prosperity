@@ -72,7 +72,7 @@ export interface VirtualAuthenticatorOptions {
 }
 
 /** Écarts à une assertion honnête, pour provoquer un refus. */
-interface AssertionOverrides {
+export interface AssertionOverrides {
   readonly userVerified?: boolean;
   readonly userPresent?: boolean;
   readonly origin?: string;

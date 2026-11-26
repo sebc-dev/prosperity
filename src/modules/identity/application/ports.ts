@@ -50,7 +50,7 @@ interface PasskeyCredential {
 type PasskeyDeviceType = 'singleDevice' | 'multiDevice';
 
 /** Passkey enregistrée, telle que relue en base. */
-interface PasskeyRecord extends PasskeyCredential {
+export interface PasskeyRecord extends PasskeyCredential {
   readonly memberId: string;
   /** `undefined` tant que la passkey est active. */
   readonly disabledAt: Temporal.Instant | undefined;
@@ -63,7 +63,7 @@ export interface PasskeyStore {
   recordUse(credentialId: string, counter: number, usedAt: Temporal.Instant): Promise<void>;
 }
 
-type ChallengePurpose = 'authentication' | 'registration';
+export type ChallengePurpose = 'authentication' | 'registration';
 
 /** Contexte attaché à un défi à son émission (JSON), rendu à sa consommation. */
 export type ChallengeContext = Readonly<Record<string, unknown>>;
@@ -86,7 +86,7 @@ export interface ChallengeStore {
   ): Promise<ChallengeContext | undefined>;
 }
 
-type VerifiedAuthentication =
+export type VerifiedAuthentication =
   | { readonly verified: true; readonly newCounter: number }
   | { readonly verified: false };
 

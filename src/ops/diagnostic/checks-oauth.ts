@@ -86,7 +86,8 @@ function pageProblems(page: Probe): string[] {
 async function checkValidClient(ctx: Context): Promise<Outcome> {
   const clientId = ctx.options.cimdClientId ?? STATIC_CLIENT;
   const start = await probe(ctx, authorizePath(ctx, { clientId, redirectUri: CLAUDE_CALLBACK }));
-  const target = URL.parse(start.headers.get('location') ?? '', ctx.base);
+  const location = start.headers.get('location');
+  const target = location === null ? null : URL.parse(location, ctx.base);
   if (start.status !== 303 || target?.origin !== ctx.base.origin) {
     return fail(
       `/authorize répond ${String(start.status)} au lieu d un 303 vers ${ctx.base.origin}`,

@@ -29,6 +29,7 @@ export interface FakeRequest {
   readonly method: string;
   readonly headers: Headers;
   readonly body: string | undefined;
+  readonly redirect: RequestInit['redirect'];
 }
 
 export type Handler = (request: FakeRequest) => Response;
@@ -98,7 +99,7 @@ function mcp({ headers, body }: FakeRequest): Response {
   });
 }
 
-function authorize({ url }: FakeRequest): Response {
+export function authorize({ url }: FakeRequest): Response {
   const valid =
     url.searchParams.get('client_id') === 'claude-web' &&
     url.searchParams.get('redirect_uri') === CLAUDE_CALLBACK;
@@ -141,7 +142,7 @@ export function healthyRoutes(): Routes {
 }
 
 /** `fetch` factice : route par `METHODE /chemin`, journal optionnel des requêtes reçues. */
-export function fakeFetch(routes: Routes, log: FakeRequest[] = []): FetchLike {
+function fakeFetch(routes: Routes, log: FakeRequest[] = []): FetchLike {
   return (url, init = {}) => {
     const parsed = new URL(url);
     const request: FakeRequest = {
@@ -149,6 +150,7 @@ export function fakeFetch(routes: Routes, log: FakeRequest[] = []): FetchLike {
       method: init.method ?? 'GET',
       headers: new Headers(init.headers),
       body: typeof init.body === 'string' ? init.body : undefined,
+      redirect: init.redirect,
     };
     log.push(request);
     const handler = routes[`${request.method} ${parsed.pathname}`];
@@ -194,9 +196,14 @@ export function depsOf(setup: Setup = {}): DiagnosticDeps {
   };
 }
 
-export function contextOf(setup: Setup = {}): Context {
+function contextOf(setup: Setup = {}): Context {
   return { base: new URL(ORIGIN), deps: depsOf(setup), options: setup.options ?? { local: false } };
 }
+
+/** Routes de l'instance conforme, dégradées par `patch` (une clé remplace la route du même nom). */
+export const withRoutes = (patch: Routes): { routes: Routes } => ({
+  routes: { ...healthyRoutes(), ...patch },
+});
 
 /** Verdict du contrôle `spec` contre l'instance décrite par `setup`. */
 export function verdictOf(spec: CheckSpec, setup: Setup = {}): Promise<Verdict> {

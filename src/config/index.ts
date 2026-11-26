@@ -132,7 +132,12 @@ const signingJwks = z.string().transform((value, ctx) => {
   }
 });
 
-const cookieKeys = z.string().transform((value) => value.split(',').map((key) => key.trim()));
+const MIN_SECRET_LENGTH = 32;
+
+const cookieKeys = z
+  .string()
+  .transform((value) => value.split(',').map((key) => key.trim()))
+  .pipe(z.array(z.string().min(MIN_SECRET_LENGTH)).min(1));
 
 const SHAPE = {
   PROSPERITY_PUBLIC_ORIGIN: httpsOrigin,
@@ -145,7 +150,7 @@ const SHAPE = {
   PROSPERITY_ADMIN_LISTEN: listen('0.0.0.0:8443'),
   PROSPERITY_ADMIN_TLS_CERT_FILE: z.string().min(1),
   PROSPERITY_ADMIN_TLS_KEY_FILE: z.string().min(1),
-  PROSPERITY_BOOTSTRAP_SECRET: z.string().optional(),
+  PROSPERITY_BOOTSTRAP_SECRET: z.string().min(MIN_SECRET_LENGTH).optional(),
   PROSPERITY_MCP_APPS_SPIKE: z.enum(SPIKE_MODES).default('off'),
   PROSPERITY_MCP_APPS_SPIKE_HTML: z.string().min(1).default('ui/dist/spike/index.html'),
   PROSPERITY_HEALTH_LISTEN: listen('127.0.0.1:3001'),
@@ -183,6 +188,15 @@ async function completeKeys(
   return { priv, pub };
 }
 
+/** L'hôte d'admin est le RP ID ou l'un de ses sous-domaines : sinon les passkeys y seraient refusées. */
+function assertAdminUnderRpId(adminHostname: string, rpId: string): void {
+  if (adminHostname !== rpId && !adminHostname.endsWith(`.${rpId}`)) {
+    throw new ConfigError(
+      'PROSPERITY_ADMIN_ORIGIN : l hôte doit être le RP ID (hôte de PROSPERITY_PUBLIC_ORIGIN) ou l un de ses sous-domaines',
+    );
+  }
+}
+
 /**
  * Valide `env` et en dérive la configuration. Pure vis-à-vis du processus : ne lit que `env`.
  * Lève `ConfigError` (message sans valeur) à la première configuration invalide.
@@ -196,6 +210,8 @@ export async function loadConfig(env: Env): Promise<Config> {
   });
   const { priv, pub } = await completeKeys(raw.PROSPERITY_SIGNING_JWKS.keys);
   const publicHostname = new URL(raw.PROSPERITY_PUBLIC_ORIGIN).hostname;
+  const adminHostname = new URL(raw.PROSPERITY_ADMIN_ORIGIN).hostname;
+  assertAdminUnderRpId(adminHostname, publicHostname);
   return {
     publicOrigin: raw.PROSPERITY_PUBLIC_ORIGIN,
     publicHostname,
@@ -209,7 +225,7 @@ export async function loadConfig(env: Env): Promise<Config> {
     cookieKeys: raw.PROSPERITY_COOKIE_KEYS,
     rpId: publicHostname,
     adminOrigin: raw.PROSPERITY_ADMIN_ORIGIN,
-    adminHostname: new URL(raw.PROSPERITY_ADMIN_ORIGIN).hostname,
+    adminHostname,
     adminListen: raw.PROSPERITY_ADMIN_LISTEN,
     adminTlsCertFile: raw.PROSPERITY_ADMIN_TLS_CERT_FILE,
     adminTlsKeyFile: raw.PROSPERITY_ADMIN_TLS_KEY_FILE,

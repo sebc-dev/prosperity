@@ -1,0 +1,41 @@
+diff --git a/.gitignore b/.gitignore
+index 95d7126..ebe83e9 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -4,3 +4,4 @@ coverage/
+ .stryker-tmp/
+ *.stryker-incremental.json
+ .eslintcache
++ui/dist/
+diff --git a/knip.json b/knip.json
+index 68c0a92..fccb33d 100644
+--- a/knip.json
++++ b/knip.json
+@@ -12,7 +12,9 @@
+     "quality/selftest/demo-prs.ts",
+     "quality/selftest/cases/*/apply.ts",
+     "test/global-setup.ts",
+-    "test/setup/fast-check.ts"
++    "test/setup/fast-check.ts",
++    "src/main.ts",
++    "src/cli/*.ts"
+   ],
+   "project": ["src/**/*.ts", "quality/**/*.ts", "test/**/*.ts"],
+   "eslint": { "config": ["eslint.config.mjs", "eslint.security.config.mjs"] }
+diff --git a/package.json b/package.json
+index 6708e81..0184738 100644
+--- a/package.json
++++ b/package.json
+@@ -16,7 +16,11 @@
+     "deadcode": "knip",
+     "duplication": "jscpd --config .jscpd.json",
+     "quality": "node quality/run.ts",
+-    "sonar": "node quality/sonar/run.ts"
++    "sonar": "node quality/sonar/run.ts",
++    "start": "node src/main.ts",
++    "migrate": "node src/cli/migrate.ts",
++    "diagnose": "node src/cli/diagnose.ts",
++    "build:ui": "vite build --config vite.config.mjs"
+   },
+   "devDependencies": {
+     "@biomejs/biome": "2.6.7",

@@ -179,9 +179,25 @@ describe('clients refusés : erreur 400 rendue par le serveur, jamais une redire
   });
 });
 
-describe('routes de session et d introspection : absentes', () => {
-  it.each(['/session/end', '/me', '/token/introspection'])('GET %s répond 404', async (path) => {
+describe('routes hors allowlist : 404 avant tout autre middleware (D-03, couche applicative)', () => {
+  it.each([
+    '/',
+    '/admin',
+    '/bootstrap',
+    '/healthz',
+    '/metrics',
+    '/me',
+    '/session/end',
+    '/token/introspection',
+  ])('GET %s répond 404 JSON', async (path) => {
     const response = await get(path);
     expect(response.status).toBe(404);
+    expect(JSON.parse(response.text)).toEqual({ error: 'not_found' });
+  });
+
+  it('une route du serveur d autorisation appelée avec une méthode hors allowlist répond 404', async () => {
+    const response = await get('/token');
+    expect(response.status).toBe(404);
+    expect(JSON.parse(response.text)).toEqual({ error: 'not_found' });
   });
 });

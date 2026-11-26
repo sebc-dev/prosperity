@@ -9,6 +9,7 @@ import type { Logger } from 'pino';
 import type { Config } from '../config/index.ts';
 import { protectedResourceMetadata } from '../mcp/prm.ts';
 import { createAssetRoutes } from './assets.ts';
+import { PUBLIC_ROUTES, publicRouteGuard } from './public-routes.ts';
 
 /** Chemins PRM servis : avec le chemin de la ressource (RFC 9728) et à la racine (repli). */
 const PRM_PATHS = [
@@ -107,12 +108,15 @@ function statusOf(error: unknown): number {
 /**
  * Application HTTP exposée par le tunnel : `/mcp` derrière `hostHeaderValidation` (DNS rebinding)
  * puis le gate d'authentification puis le transport MCP, la PRM, les pages d'interaction OAuth et
- * le serveur d'autorisation (routes listées). Tout le reste répond 404 JSON.
+ * le serveur d'autorisation (routes listées). Toute paire méthode/chemin absente de `PUBLIC_ROUTES`
+ * répond 404 JSON avant tout autre middleware ; la même liste engendre l'ingress `cloudflared`.
  */
 export function createPublicApp(deps: PublicAppDeps): Express {
   const app = express();
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
+  // Allowlist applicative (D-03, couche 2) : premier middleware, avant tout autre traitement.
+  app.use(publicRouteGuard(PUBLIC_ROUTES));
   app.use(helmet());
 
   const prm = protectedResourceMetadata(deps.config);

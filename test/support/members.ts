@@ -1,6 +1,7 @@
 import type { Kysely } from 'kysely';
 import type { IdentityTables } from '../../src/modules/identity/adapters/db/tables.ts';
 import type { MemberStatus, Role } from '../../src/modules/identity/domain/member.ts';
+import type { VirtualAuthenticator } from './virtual-authenticator.ts';
 
 /** Instant ISO fixe : les tests ne lisent jamais l'horloge ambiante. */
 const SEED_INSTANT = '2026-01-01T00:00:00.000Z';
@@ -50,4 +51,34 @@ export async function seedMember(db: Kysely<unknown>, input: SeedMemberInput): P
     .returning('id')
     .executeTakeFirstOrThrow();
   return row.id;
+}
+
+export interface SeedPasskeyInput {
+  readonly counter?: number;
+  readonly disabledAt?: string;
+  readonly createdAt?: string;
+}
+
+/** Enregistre en base la passkey d'un authentificateur logiciel pour `memberId` ; rend son id WebAuthn. */
+export async function seedPasskey(
+  db: Kysely<unknown>,
+  memberId: string,
+  authenticator: Pick<VirtualAuthenticator, 'credentialId' | 'publicKey'>,
+  input: SeedPasskeyInput = {},
+): Promise<string> {
+  await db
+    .$extendTables<IdentityTables>()
+    .insertInto('prosperity.passkeys')
+    .values({
+      credential_id: authenticator.credentialId,
+      member_id: memberId,
+      public_key: authenticator.publicKey,
+      counter: input.counter ?? 0,
+      device_type: 'singleDevice',
+      created_at: input.createdAt ?? SEED_INSTANT,
+      last_used_at: null,
+      disabled_at: input.disabledAt ?? null,
+    })
+    .execute();
+  return authenticator.credentialId;
 }

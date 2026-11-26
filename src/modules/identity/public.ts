@@ -12,3 +12,8 @@ export type {
   OtherMemberRecord,
 } from './application/ports.ts';
 export type { MemberStatus, Principal, Role } from './domain/member.ts';
+export { createChallengeStore } from './adapters/db/challenge-store.ts';
+export { createPasskeyStore } from './adapters/db/passkey-store.ts';
+export { createSimpleWebAuthnCeremonies } from './adapters/webauthn/simplewebauthn.ts';
+export type { PasskeyLoginDeps } from './application/passkey-login.ts';
+export { finishPasskeyLogin, startPasskeyLogin } from './application/passkey-login.ts';

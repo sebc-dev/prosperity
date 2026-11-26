@@ -4,3 +4,4 @@ coverage/
 .stryker-tmp/
 *.stryker-incremental.json
 .eslintcache
+ui/dist/

@@ -16,17 +16,24 @@
     "deadcode": "knip",
     "duplication": "jscpd --config .jscpd.json",
     "quality": "node quality/run.ts",
-    "sonar": "node quality/sonar/run.ts"
+    "sonar": "node quality/sonar/run.ts",
+    "start": "node src/main.ts",
+    "migrate": "node src/cli/migrate.ts",
+    "diagnose": "node src/cli/diagnose.ts",
+    "build:ui": "vite build --config vite.config.mjs"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.7",
     "@eslint-community/eslint-plugin-eslint-comments": "4.8.1",
     "@fast-check/vitest": "0.5.0",
+    "@modelcontextprotocol/client": "2.4.0",
     "@stryker-mutator/core": "10.1.1",
     "@stryker-mutator/typescript-checker": "10.1.1",
     "@stryker-mutator/vitest-runner": "10.1.1",
     "@testcontainers/postgresql": "12.2.1",
+    "@types/express": "5.0.6",
     "@types/node": "26.6.6",
+    "@types/oidc-provider": "9.13.1",
     "@types/pg": "8.23.1",
     "@vitest/coverage-v8": "5.1.0",
     "@vitest/eslint-plugin": "1.6.28",
@@ -39,10 +46,27 @@
     "knip": "6.45.1",
     "typescript": "6.0.3",
     "typescript-eslint": "8.72.2",
+    "vite": "8.3.8",
+    "vite-plugin-singlefile": "2.3.4",
     "vitest": "5.1.0"
   },
   "dependencies": {
+    "@modelcontextprotocol/core": "2.4.0",
+    "@modelcontextprotocol/express": "2.0.2",
+    "@modelcontextprotocol/ext-apps": "2.0.4",
+    "@modelcontextprotocol/node": "2.1.2",
+    "@modelcontextprotocol/server": "2.4.0",
+    "@simplewebauthn/browser": "14.0.0",
+    "@simplewebauthn/server": "14.1.0",
+    "@t3-oss/env-core": "0.13.11",
+    "express": "5.3.0",
+    "express-rate-limit": "8.7.5",
+    "helmet": "8.3.0",
+    "jose": "6.2.18",
     "kysely": "0.29.9",
-    "pg": "8.23.1"
+    "oidc-provider": "9.15.0",
+    "pg": "8.23.1",
+    "pino": "10.4.0",
+    "zod": "4.6.7"
   }
 }

@@ -12,7 +12,9 @@
     "quality/selftest/demo-prs.ts",
     "quality/selftest/cases/*/apply.ts",
     "test/global-setup.ts",
-    "test/setup/fast-check.ts"
+    "test/setup/fast-check.ts",
+    "src/main.ts",
+    "src/cli/*.ts"
   ],
   "project": ["src/**/*.ts", "quality/**/*.ts", "test/**/*.ts"],
   "eslint": { "config": ["eslint.config.mjs", "eslint.security.config.mjs"] }

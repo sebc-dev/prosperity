@@ -6,7 +6,8 @@ import type { Clock } from '../../../shared/clock.ts';
 import type { Result } from '../../../shared/result.ts';
 import { validateBootstrapInput } from '../domain/bootstrap.ts';
 import type { BootstrapInput, BootstrapInputError } from '../domain/bootstrap.ts';
-import { challengeExpiry, challengeFromClientData } from '../domain/passkey.ts';
+import { challengeExpiry } from '../domain/passkey.ts';
+import { consumeAnnouncedChallenge } from './challenge.ts';
 import type {
   ChallengeContext,
   ChallengeStore,
@@ -109,18 +110,19 @@ export async function finishBootstrap(
   response: RegistrationResponseJSON,
 ): Promise<Result<{ readonly memberId: string }, FinishBootstrapError>> {
   const now = deps.clock.now();
-  const challenge = challengeFromClientData(response.response.clientDataJSON);
-  if (challenge === undefined) {
-    return { ok: false, error: 'challenge-invalid' };
-  }
-  const issued = await deps.challenges.consume(challenge, 'bootstrap', now);
-  const context = issued === undefined ? undefined : contextOf(issued);
-  if (context === undefined) {
+  const issued = await consumeAnnouncedChallenge(
+    deps.challenges,
+    response.response.clientDataJSON,
+    'bootstrap',
+    now,
+  );
+  const context = issued === undefined ? undefined : contextOf(issued.context);
+  if (issued === undefined || context === undefined) {
     return { ok: false, error: 'challenge-invalid' };
   }
   const verification = await deps.ceremonies.verifyRegistration({
     response,
-    expectedChallenge: challenge,
+    expectedChallenge: issued.challenge,
     expectedOrigin: deps.adminOrigin,
   });
   if (!verification.verified) {

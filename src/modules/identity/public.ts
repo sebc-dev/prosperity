@@ -21,5 +21,3 @@ export { createAuditStore } from './adapters/db/audit-store.ts';
 export { createIdentityUnitOfWork } from './adapters/db/unit-of-work.ts';
 export type { BootstrapDeps } from './application/bootstrap.ts';
 export { finishBootstrap, startBootstrap } from './application/bootstrap.ts';
-export { constantTimeEqual } from './application/secrets.ts';
-export { validateBootstrapInput } from './domain/bootstrap.ts';

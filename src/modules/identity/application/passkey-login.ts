@@ -4,12 +4,8 @@ import type {
 } from '@simplewebauthn/server';
 import type { Clock } from '../../../shared/clock.ts';
 import type { Result } from '../../../shared/result.ts';
-import {
-  acceptsSignCounter,
-  challengeExpiry,
-  challengeFromClientData,
-  passkeyState,
-} from '../domain/passkey.ts';
+import { acceptsSignCounter, challengeExpiry, passkeyState } from '../domain/passkey.ts';
+import { consumeAnnouncedChallenge } from './challenge.ts';
 import type { ChallengeStore, MemberDirectory, PasskeyStore, WebAuthnCeremonies } from './ports.ts';
 
 /** Dépendances de la connexion par passkey ; le RP ID vit dans `ceremonies`. */
@@ -58,14 +54,16 @@ export async function finishPasskeyLogin(
   expectedOrigin: string,
 ): Promise<Result<{ readonly memberId: string }, PasskeyLoginError>> {
   const now = deps.clock.now();
-  const challenge = challengeFromClientData(response.response.clientDataJSON);
-  if (challenge === undefined) {
-    return { ok: false, error: 'challenge-invalid' };
-  }
-  const issued = await deps.challenges.consume(challenge, 'authentication', now);
+  const issued = await consumeAnnouncedChallenge(
+    deps.challenges,
+    response.response.clientDataJSON,
+    'authentication',
+    now,
+  );
   if (issued === undefined) {
     return { ok: false, error: 'challenge-invalid' };
   }
+  const { challenge } = issued;
   const passkey = await deps.passkeys.findByCredentialId(response.id);
   if (passkey === undefined) {
     return { ok: false, error: 'unknown-passkey' };

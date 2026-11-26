@@ -8,6 +8,7 @@ import { createMcpRequestHandler } from '../mcp/server.ts';
 import type { McpAppsSpike } from '../mcp/server.ts';
 import {
   createChallengeStore,
+  createGrantIndex,
   createIdentityServices,
   createMemberDirectory,
   createOidcAdapterFactory,
@@ -55,9 +56,11 @@ function composeProvider(deps: {
   readonly identity: IdentityServices;
   readonly clientName: string | undefined;
 }) {
+  const grants = createGrantIndex(deps.db, deps.clock);
   return createProvider({
     config: deps.config,
     adapterFactory: createOidcAdapterFactory(deps.db, deps.clock),
+    grantIds: (accountId, clientId) => grants.liveGrantIds(accountId, clientId),
     findAccount: async (_ctx, memberId) =>
       (await deps.identity.resolveActivePrincipal(memberId)) === undefined
         ? undefined

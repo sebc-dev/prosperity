@@ -9,6 +9,7 @@ import type {
 import type { Logger } from 'pino';
 import type { Config } from '../config/index.ts';
 import { createInteractionPolicy } from './interaction-policy.ts';
+import { REFRESH_ABSOLUTE_SECONDS, refreshTokenTtl } from './provider-ttl.ts';
 
 /** Client statique « filet » : saisi par le membre via « Use your own OAuth client » (CONN-03). */
 const STATIC_CLIENT_ID = 'claude-web';
@@ -16,10 +17,9 @@ const STATIC_CLIENT_REDIRECT_URIS = [
   'https://claude.ai/api/mcp/auth_callback',
   'https://claude.com/api/mcp/auth_callback',
 ];
-const RESOURCE_SCOPES = 'household:read household:write';
+const RESOURCE_SCOPE_LIST = ['household:read', 'household:write'];
+const RESOURCE_SCOPES = RESOURCE_SCOPE_LIST.join(' ');
 const ACCESS_TOKEN_TTL_SECONDS = 900;
-/** Durée de vie du grant (D-14) : plafond absolu d'une session de Claude, 90 jours. */
-const GRANT_TTL_SECONDS = 90 * 24 * 60 * 60;
 
 /** Dépendances du serveur d'autorisation : tout vient de la configuration validée et de la composition. */
 export interface ProviderDeps {
@@ -27,19 +27,51 @@ export interface ProviderDeps {
   readonly adapterFactory: (name: string) => Adapter;
   /** `undefined` pour un membre non actif : le jeton n'est alors ni émis ni renouvelé. */
   readonly findAccount: FindAccount;
+  /** Grants de consentement vivants d'un membre pour un client (D-09), lus en base par la composition. */
+  readonly grantIds: (accountId: string, clientId: string) => Promise<readonly string[]>;
   readonly logger: Logger;
   /** `client_name` auto-déclaré du client statique : sert aux tests, jamais affiché (D-09). */
   readonly clientName?: string;
 }
 
+/** Scopes de ressource demandés par la requête d'autorisation en cours (ceux que le serveur connaît). */
+function requestedResourceScopes(ctx: KoaContextWithOIDC): string[] {
+  const scope = ctx.oidc.params?.['scope'];
+  return typeof scope === 'string'
+    ? scope.split(' ').filter((requested) => RESOURCE_SCOPE_LIST.includes(requested))
+    : [];
+}
+
 /**
- * Consentement demandé à chaque autorisation : le seul grant relu est celui que l'interaction de
- * consentement vient de créer (sans quoi le provider reboucle sur l'écran). La mémorisation d'un
- * consentement déjà accordé (D-09) est ajoutée par le plan 02-11.
+ * Grant à réutiliser (D-09, D-15) :
+ * 1. celui que l'interaction de consentement vient de créer ou d'étendre (`result.consent.grantId`) :
+ *    sans cette relecture le provider reboucle sur l'écran de consentement ;
+ * 2. sinon, un consentement déjà accordé par ce membre à ce client, non expiré, dont les scopes de
+ *    ressource couvrent la demande : le consentement n'est plus redemandé. La passkey, elle, l'est
+ *    toujours (`passkey_each_authorization`) : un grant mémorisé ne tient lieu d'aucune session.
  */
-async function loadConsentedGrant(ctx: KoaContextWithOIDC) {
-  const grantId = ctx.oidc.result?.consent?.grantId;
-  return grantId === undefined ? undefined : ctx.oidc.provider.Grant.find(grantId);
+function grantLoader(deps: Pick<ProviderDeps, 'config' | 'grantIds'>) {
+  return async (ctx: KoaContextWithOIDC) => {
+    const { Grant } = ctx.oidc.provider;
+    const justGranted = ctx.oidc.result?.consent?.grantId;
+    if (justGranted !== undefined) {
+      return Grant.find(justGranted);
+    }
+    const accountId = ctx.oidc.account?.accountId;
+    const clientId = ctx.oidc.client?.clientId;
+    if (accountId === undefined || clientId === undefined) {
+      return undefined;
+    }
+    const requested = requestedResourceScopes(ctx);
+    for (const grantId of await deps.grantIds(accountId, clientId)) {
+      const grant = await Grant.find(grantId);
+      const granted = grant?.getResourceScope(deps.config.mcpUrl).split(' ') ?? [];
+      if (grant !== undefined && requested.every((scope) => granted.includes(scope))) {
+        return grant;
+      }
+    }
+    return undefined;
+  };
 }
 
 function staticClient(clientName: string | undefined): ClientMetadata {
@@ -100,7 +132,13 @@ function configurationOf(deps: ProviderDeps): Configuration {
     cookies: { keys: [...config.cookieKeys], long: cookieOptions, short: cookieOptions },
     clientDefaults: { id_token_signed_response_alg: 'ES256' },
     features: featuresOf(config.mcpUrl),
-    ttl: { AccessToken: ACCESS_TOKEN_TTL_SECONDS, Grant: GRANT_TTL_SECONDS },
+    ttl: {
+      AccessToken: ACCESS_TOKEN_TTL_SECONDS,
+      // Le grant borne le refresh token : 90 jours, plafond absolu d'une session de Claude (D-14).
+      Grant: REFRESH_ABSOLUTE_SECONDS,
+      // 30 jours glissants, 90 jours au plus depuis la première émission ; l'âge survit aux rotations.
+      RefreshToken: (_ctx, token) => refreshTokenTtl(token.totalLifetime()),
+    },
     // Rotation à chaque usage : le rejeu d'un refresh token consommé révoque tout le grant (T-02-15).
     rotateRefreshToken: true,
     // Jetons indépendants de la session de navigateur, qui est transitoire (D-15).
@@ -108,7 +146,7 @@ function configurationOf(deps: ProviderDeps): Configuration {
     // Sans surcharge aucun refresh token n'est émis : `offline_access` est retiré hors `prompt=consent`.
     issueRefreshToken: (_ctx, client) => client.grantTypeAllowed('refresh_token'),
     findAccount: deps.findAccount,
-    loadExistingGrant: loadConsentedGrant,
+    loadExistingGrant: grantLoader(deps),
     interactions: {
       url: (_ctx, interaction) => `/interaction/${interaction.uid}`,
       policy: createInteractionPolicy(),

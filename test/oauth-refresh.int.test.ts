@@ -1,6 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { sql } from 'kysely';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { fixedClock } from '../src/shared/clock.ts';
 import { createGrantIndex } from '../src/modules/identity/public.ts';
@@ -32,6 +32,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await fixture.close();
+});
+
+// Chaque test part d'un consentement non accordé : la mémorisation (D-09) ne doit pas fuir entre tests.
+beforeEach(async () => {
+  await fixture.forgetConsents();
 });
 
 /** Premier couple de jetons : le flux complet (login passkey, consentement, échange du code). */

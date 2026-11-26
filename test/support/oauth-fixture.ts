@@ -1,5 +1,6 @@
 import type { Kysely } from 'kysely';
 import type { Config } from '../../src/config/index.ts';
+import type { IdentityTables } from '../../src/modules/identity/adapters/db/tables.ts';
 import { openAppDatabase, startPublicApp } from './app.ts';
 import type { RunningPublicApp } from './app.ts';
 import { TEST_ORIGIN, testConfig } from './config.ts';
@@ -32,16 +33,19 @@ export interface OAuthFixture {
   newBrowser(app?: RunningPublicApp): Browser;
   /** Jusqu'à l'écran de consentement : `/authorize`, page de login, passkey. */
   reachConsent(browser: Browser, pkce: Pkce): ReturnType<typeof loginWithPasskey>;
-  /** Le flux complet : paramètres de la redirection vers claude.ai (`code`, `state`, `iss`). */
+  /**
+   * Le flux complet : paramètres de la redirection vers claude.ai (`code`, `state`, `iss`). Si le
+   * consentement est déjà accordé (D-09), la passkey seule suffit et aucun consentement n'est posté.
+   */
   authorize(browser: Browser, pkce: Pkce): Promise<URLSearchParams>;
+  /** Oublie les consentements accordés : la prochaine autorisation redemande le consentement. */
+  forgetConsents(): Promise<void>;
   exchange(browser: Browser, pkce: Pkce, code: string): ReturnType<typeof postToken>;
   close(): Promise<void>;
 }
 
-export async function startOAuthFixture(): Promise<OAuthFixture> {
-  const config = await testConfig();
-  const database = await openAppDatabase();
-  const { db } = database;
+/** Foyer, membre administrateur et passkey de son authentificateur logiciel. */
+async function seedEnrolledMember(db: Kysely<unknown>, config: Config) {
   await seedHousehold(db, { name: 'Foyer Dupont' });
   const memberId = await seedMember(db, {
     displayName: 'Alice',
@@ -53,6 +57,14 @@ export async function startOAuthFixture(): Promise<OAuthFixture> {
     origin: config.publicOrigin,
   });
   await seedPasskey(db, memberId, authenticator);
+  return { memberId, authenticator };
+}
+
+export async function startOAuthFixture(): Promise<OAuthFixture> {
+  const config = await testConfig();
+  const database = await openAppDatabase();
+  const { db } = database;
+  const { memberId, authenticator } = await seedEnrolledMember(db, config);
   const app = await startPublicApp({ config, db });
   const extra: RunningPublicApp[] = [];
 
@@ -75,8 +87,18 @@ export async function startOAuthFixture(): Promise<OAuthFixture> {
       extra.push(started);
       return started;
     },
+    async forgetConsents() {
+      await db
+        .$extendTables<IdentityTables>()
+        .deleteFrom('prosperity.oidc_payloads')
+        .where('model', '=', 'Grant')
+        .execute();
+    },
     async authorize(browser, pkce) {
       const login = await reachConsent(browser, pkce);
+      if (login.external !== undefined) {
+        return login.external.searchParams;
+      }
       const done = await answerConsent(browser, login.page.url, 'consent');
       if (done.external === undefined) {
         throw new Error('aucune redirection vers le client');

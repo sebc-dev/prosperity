@@ -24,9 +24,50 @@ interface MembersTable {
   revoked_at: NullableInstant;
 }
 
+interface PasskeysTable {
+  id: Generated<string>;
+  credential_id: string;
+  member_id: string;
+  public_key: ColumnType<Uint8Array, Uint8Array, Uint8Array>;
+  /** `bigint` : lu en chaîne par `pg`, écrit en nombre (un compteur WebAuthn tient sur 32 bits). */
+  counter: ColumnType<string, number | undefined, number>;
+  transports: Generated<string[]>;
+  backed_up: Generated<boolean>;
+  device_type: 'singleDevice' | 'multiDevice';
+  created_at: Instant;
+  last_used_at: NullableInstant;
+  disabled_at: NullableInstant;
+}
+
+interface WebauthnChallengesTable {
+  id: Generated<string>;
+  challenge: string;
+  purpose: 'authentication' | 'registration';
+  /** `jsonb` : lu déjà décodé par `pg`, écrit en texte JSON. */
+  context: ColumnType<unknown, string | undefined, string>;
+  expires_at: Instant;
+  consumed_at: NullableInstant;
+}
+
+interface OidcPayloadsTable {
+  model: string;
+  id: string;
+  payload: ColumnType<unknown, string, string>;
+  grant_id: string | null;
+  uid: string | null;
+  user_code: string | null;
+  account_id: string | null;
+  client_id: string | null;
+  expires_at: NullableInstant;
+  consumed_at: NullableInstant;
+}
+
 interface IdentityTableMap {
   'prosperity.household': HouseholdTable;
   'prosperity.members': MembersTable;
+  'prosperity.passkeys': PasskeysTable;
+  'prosperity.webauthn_challenges': WebauthnChallengesTable;
+  'prosperity.oidc_payloads': OidcPayloadsTable;
 }
 
 /**
@@ -53,6 +94,32 @@ export const IDENTITY_COLUMNS = {
     'timezone',
     'created_at',
     'revoked_at',
+  ],
+  passkeys: [
+    'id',
+    'credential_id',
+    'member_id',
+    'public_key',
+    'counter',
+    'transports',
+    'backed_up',
+    'device_type',
+    'created_at',
+    'last_used_at',
+    'disabled_at',
+  ],
+  webauthn_challenges: ['id', 'challenge', 'purpose', 'context', 'expires_at', 'consumed_at'],
+  oidc_payloads: [
+    'model',
+    'id',
+    'payload',
+    'grant_id',
+    'uid',
+    'user_code',
+    'account_id',
+    'client_id',
+    'expires_at',
+    'consumed_at',
   ],
 } as const satisfies {
   readonly [Name in IdentityTableName]: readonly (keyof IdentityTables[`prosperity.${Name}`])[];

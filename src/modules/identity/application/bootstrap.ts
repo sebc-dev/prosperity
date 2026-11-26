@@ -8,6 +8,7 @@ import { validateBootstrapInput } from '../domain/bootstrap.ts';
 import type { BootstrapInput, BootstrapInputError } from '../domain/bootstrap.ts';
 import { challengeExpiry } from '../domain/passkey.ts';
 import { consumeAnnouncedChallenge } from './challenge.ts';
+import { newPasskey } from './enrolment.ts';
 import type {
   ChallengeContext,
   ChallengeStore,
@@ -128,7 +129,6 @@ export async function finishBootstrap(
   if (!verification.verified) {
     return { ok: false, error: 'verification-failed' };
   }
-  const { credential, backedUp, deviceType } = verification;
   const created = await deps.unitOfWork.transact(async (tx) => {
     if (!(await tx.createHousehold({ name: context.householdName, initializedAt: now }))) {
       return false;
@@ -140,16 +140,7 @@ export async function finishBootstrap(
       role: 'admin',
       createdAt: now,
     });
-    await tx.addPasskey({
-      memberId: context.memberId,
-      credentialId: credential.id,
-      publicKey: credential.publicKey,
-      counter: credential.counter,
-      transports: credential.transports,
-      backedUp,
-      deviceType,
-      createdAt: now,
-    });
+    await tx.addPasskey(newPasskey(context.memberId, verification, now));
     await tx.audit.append({
       occurredAt: now,
       actor: { kind: 'bootstrap' },

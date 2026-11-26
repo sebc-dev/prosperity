@@ -82,6 +82,32 @@ interface AdminSessionsTable {
   revoked_at: NullableInstant;
 }
 
+interface InvitationsTable {
+  id: Generated<string>;
+  code_hash: ColumnType<Uint8Array, Uint8Array, Uint8Array>;
+  email_label: string;
+  display_name: string;
+  /** Toujours `member` (CHECK SQL) : jamais écrit par l'application. */
+  role: Generated<'member'>;
+  created_by: string;
+  created_at: Instant;
+  expires_at: Instant;
+  revoked_at: NullableInstant;
+  revoked_by: string | null;
+  consumed_at: NullableInstant;
+  consumed_by: string | null;
+}
+
+interface AdminStepupsTable {
+  id: Generated<string>;
+  nonce: string;
+  member_id: string;
+  action: string;
+  params_hash: ColumnType<Uint8Array, Uint8Array, Uint8Array>;
+  expires_at: Instant;
+  consumed_at: NullableInstant;
+}
+
 interface IdentityTableMap {
   'prosperity.household': HouseholdTable;
   'prosperity.members': MembersTable;
@@ -90,6 +116,8 @@ interface IdentityTableMap {
   'prosperity.oidc_payloads': OidcPayloadsTable;
   'prosperity.audit_log': AuditLogTable;
   'prosperity.admin_sessions': AdminSessionsTable;
+  'prosperity.invitations': InvitationsTable;
+  'prosperity.admin_stepups': AdminStepupsTable;
 }
 
 /**
@@ -153,6 +181,21 @@ export const IDENTITY_COLUMNS = {
     'details',
   ],
   admin_sessions: ['id', 'token_hash', 'member_id', 'created_at', 'last_seen_at', 'revoked_at'],
+  invitations: [
+    'id',
+    'code_hash',
+    'email_label',
+    'display_name',
+    'role',
+    'created_by',
+    'created_at',
+    'expires_at',
+    'revoked_at',
+    'revoked_by',
+    'consumed_at',
+    'consumed_by',
+  ],
+  admin_stepups: ['id', 'nonce', 'member_id', 'action', 'params_hash', 'expires_at', 'consumed_at'],
 } as const satisfies {
   readonly [Name in IdentityTableName]: readonly (keyof IdentityTables[`prosperity.${Name}`])[];
 };

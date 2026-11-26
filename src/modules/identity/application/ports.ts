@@ -91,7 +91,7 @@ export type VerifiedAuthentication =
   | { readonly verified: true; readonly newCounter: number }
   | { readonly verified: false };
 
-type VerifiedRegistration =
+export type VerifiedRegistration =
   | {
       readonly verified: true;
       readonly credential: PasskeyCredential;
@@ -137,7 +137,7 @@ interface NewMember {
   readonly createdAt: Temporal.Instant;
 }
 
-interface NewPasskey {
+export interface NewPasskey {
   readonly memberId: string;
   /** Identifiant WebAuthn en base64url. */
   readonly credentialId: string;
@@ -182,6 +182,8 @@ export interface IdentityTransaction {
   createMember(member: NewMember): Promise<void>;
   addPasskey(passkey: NewPasskey): Promise<void>;
   readonly audit: AuditStore;
+  /** Invitations, dans la même transaction que le membre et l'audit qu'elles accompagnent. */
+  readonly invitations: InvitationStore;
 }
 
 /** Unité de travail : les dépôts passés à `work` sont liés à une seule transaction. */
@@ -190,4 +192,50 @@ export interface UnitOfWork {
   reserveMemberId(): Promise<string>;
   /** Exécute `work` en une transaction ; une exception de `work` l'annule. */
   transact<T>(work: (tx: IdentityTransaction) => Promise<T>): Promise<T>;
+}
+
+/** Invitation telle que relue en base : jamais le code, jamais son condensat. */
+export interface InvitationRecord {
+  readonly id: string;
+  readonly emailLabel: string;
+  readonly displayName: string;
+  readonly createdBy: string;
+  readonly createdAt: Temporal.Instant;
+  readonly expiresAt: Temporal.Instant;
+  readonly revokedAt: Temporal.Instant | undefined;
+  readonly consumedAt: Temporal.Instant | undefined;
+}
+
+/** SHA-256 du code canonique (32 octets) : seul ce condensat est stocké. */
+export type CodeHash = Uint8Array<ArrayBuffer>;
+
+/** Invitations en base. Le rôle est toujours `member` : aucun paramètre de rôle n'existe. */
+export interface InvitationStore {
+  create(invitation: {
+    readonly codeHash: CodeHash;
+    readonly emailLabel: string;
+    readonly displayName: string;
+    readonly createdBy: string;
+    readonly createdAt: Temporal.Instant;
+    readonly expiresAt: Temporal.Instant;
+  }): Promise<{ readonly id: string }>;
+  /** Plus récentes d'abord. */
+  list(): Promise<readonly InvitationRecord[]>;
+  findById(id: string): Promise<InvitationRecord | undefined>;
+  findByCodeHash(codeHash: CodeHash): Promise<InvitationRecord | undefined>;
+  /** `false` si l'invitation est inconnue, déjà révoquée ou déjà consommée (atomique). */
+  revoke(id: string, revokedBy: string, now: Temporal.Instant): Promise<boolean>;
+  /**
+   * Consomme l'invitation de façon atomique : un seul appelant la reçoit. `undefined` si le code est
+   * inconnu, expiré à `now`, révoqué ou déjà consommé, sans distinguer ces causes.
+   */
+  consume(
+    codeHash: CodeHash,
+    consumedBy: string,
+    now: Temporal.Instant,
+  ): Promise<
+    { readonly id: string; readonly emailLabel: string; readonly displayName: string } | undefined
+  >;
+  /** `true` si un membre (actif ou révoqué) porte déjà cette étiquette d'email, casse ignorée. */
+  isEmailTaken(email: string): Promise<boolean>;
 }

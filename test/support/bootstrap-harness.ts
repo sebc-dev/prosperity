@@ -23,7 +23,7 @@ export const INPUT = { householdName: 'Foyer', displayName: 'Alice', email: 'ali
 
 type Verification = Awaited<ReturnType<WebAuthnCeremonies['verifyRegistration']>>;
 
-interface IssuedChallenge {
+export interface IssuedChallenge {
   readonly challenge: string;
   readonly purpose: ChallengePurpose;
   readonly context: ChallengeContext;
@@ -64,7 +64,7 @@ const VERIFIED: Verification = {
   deviceType: 'multiDevice',
 };
 
-function fakeChallenges(issued: IssuedChallenge[]): ChallengeStore {
+export function fakeChallenges(issued: IssuedChallenge[]): ChallengeStore {
   return {
     save: (challenge) => {
       issued.push({ ...challenge, consumed: false });
@@ -85,6 +85,11 @@ function fakeChallenges(issued: IssuedChallenge[]): ChallengeStore {
       return Promise.resolve(found.context);
     },
   };
+}
+
+/** Le bootstrap n'invite personne : toute lecture ou écriture d'invitation est un bogue. */
+function rejectedInvitations(): Promise<never> {
+  return Promise.reject(new Error('invitations non utilisées par le bootstrap'));
 }
 
 function fakeUnitOfWork(
@@ -112,6 +117,15 @@ function fakeUnitOfWork(
         h.writes.push({ audit: { ...entry, occurredAt: entry.occurredAt.toString() } });
         return Promise.resolve();
       },
+    },
+    invitations: {
+      create: rejectedInvitations,
+      list: rejectedInvitations,
+      findById: rejectedInvitations,
+      findByCodeHash: rejectedInvitations,
+      revoke: rejectedInvitations,
+      consume: rejectedInvitations,
+      isEmailTaken: rejectedInvitations,
     },
   };
   return {

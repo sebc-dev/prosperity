@@ -1,4 +1,6 @@
-export type Result<T, E extends string> = { ok: true; value: T } | { ok: false; error: E };
+import type { Result } from '../result.ts';
+
+export type { Result } from '../result.ts';
 
 export interface Money {
   readonly amountMinor: bigint;

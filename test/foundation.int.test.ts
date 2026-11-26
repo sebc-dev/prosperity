@@ -23,6 +23,12 @@ async function sqlStateOf(attempt: Promise<unknown>): Promise<string | undefined
   }
 }
 
+/** Noms des migrations du dépôt (fichiers `.sql` sans extension), dans l'ordre d'application. */
+async function repositoryMigrations(): Promise<string[]> {
+  const migrations = await new SqlFileMigrationProvider(MIGRATIONS_DIR).getMigrations();
+  return Object.keys(migrations);
+}
+
 describe('socle base de données sur PostgreSQL 18 réel', () => {
   let db: Kysely<unknown>;
   let drop: () => Promise<void>;
@@ -72,9 +78,11 @@ describe('socle base de données sur PostgreSQL 18 réel', () => {
     expect(history.rows.map((row) => row.owner)).toEqual([MIGRATOR_ROLE]);
   });
 
-  it('[foundation:migration-recorded] la table d’historique contient 0001_foundation', async () => {
-    const result = await sql<{ name: string }>`SELECT name FROM kysely_migration`.execute(db);
-    expect(result.rows.map((row) => row.name)).toEqual(['0001_foundation']);
+  it('[foundation:migration-recorded] la table d’historique contient 0001_foundation puis chaque migration du dépôt', async () => {
+    const result = await sql<{ name: string }>`
+      SELECT name FROM kysely_migration ORDER BY name`.execute(db);
+    expect(result.rows.map((row) => row.name)).toEqual(await repositoryMigrations());
+    expect(result.rows[0]?.name).toBe('0001_foundation');
   });
 });
 
@@ -84,7 +92,7 @@ describe('migration sur une base vide', () => {
     try {
       // Rôle déjà présent dans le cluster : le provisionnement est idempotent.
       await provisionMigrator(admin);
-      expect(await migrateToLatest(migrator, MIGRATIONS_DIR)).toEqual(['0001_foundation']);
+      expect(await migrateToLatest(migrator, MIGRATIONS_DIR)).toEqual(await repositoryMigrations());
       expect(await migrateToLatest(migrator, MIGRATIONS_DIR)).toEqual([]);
     } finally {
       await drop();

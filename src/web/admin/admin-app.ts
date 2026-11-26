@@ -10,8 +10,11 @@ import type { AdminSessionDeps, BootstrapDeps } from '../../modules/identity/pub
 import { createAssetRoutes } from '../assets.ts';
 import { pageHeaders, sameOriginWrites } from './admin-headers.ts';
 import { createBootstrapRoutes } from './bootstrap-routes.ts';
+import { createInvitationRoutes } from './invitation-routes.ts';
+import type { InvitationRoutesDeps } from './invitation-routes.ts';
 import { createMembersRoutes } from './members-routes.ts';
 import { createSessionRoutes } from './session-routes.ts';
+import { createStepUpRoutes } from './stepup-routes.ts';
 
 /**
  * Scripts des pages d'admin, table fixe résolue au chargement du module : le bundle UMD de
@@ -32,6 +35,8 @@ export interface AdminAppDeps {
   readonly bootstrap: BootstrapDeps;
   /** Connexion par passkey, sessions et liste des membres de l'admin (D-10, D-11). */
   readonly sessions: AdminSessionDeps;
+  /** Actes d'admin : step-up par acte et invitations (D-06, D-10). */
+  readonly acts: InvitationRoutesDeps;
   readonly logger: Logger;
 }
 
@@ -81,6 +86,8 @@ export function createAdminApp(deps: AdminAppDeps): Express {
   app.use(createBootstrapRoutes(deps.bootstrap));
   app.use(createSessionRoutes(deps.sessions));
   app.use(createMembersRoutes(deps.sessions));
+  app.use(createStepUpRoutes(deps.acts));
+  app.use(createInvitationRoutes(deps.acts));
 
   app.use(notFound);
   app.use(failureReply(deps.logger));

@@ -1,5 +1,5 @@
 import type { Kysely } from 'kysely';
-import type { PasskeyStore } from '../../application/ports.ts';
+import type { MemberPasskeys, PasskeyStore } from '../../application/ports.ts';
 import type { IdentityTables } from './tables.ts';
 
 /** Passkeys lues et mises à jour en base ; requêtes Kysely paramétrées seulement. */
@@ -41,6 +41,24 @@ export function createPasskeyStore(db: Kysely<unknown>): PasskeyStore {
         .set({ counter, last_used_at: usedAt.toString() })
         .where('credential_id', '=', credentialId)
         .execute();
+    },
+  };
+}
+
+/** Passkeys actives d'un membre (jamais une passkey désactivée), requête paramétrée. */
+export function createMemberPasskeys(db: Kysely<unknown>): MemberPasskeys {
+  const tables = db.$extendTables<IdentityTables>();
+  return {
+    async listActiveCredentialIds(memberId) {
+      const rows = await tables
+        .selectFrom('prosperity.passkeys')
+        .select('credential_id')
+        .where('member_id', '=', memberId)
+        .where('disabled_at', 'is', null)
+        .orderBy('created_at')
+        .orderBy('id')
+        .execute();
+      return rows.map((row) => row.credential_id);
     },
   };
 }

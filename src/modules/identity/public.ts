@@ -48,3 +48,8 @@ export {
   redeemInvitation,
   revokeInvitation,
 } from './application/invitations.ts';
+export { createMemberPasskeys } from './adapters/db/passkey-store.ts';
+export { createStepUpStore } from './adapters/db/stepup-store.ts';
+export type { InvitationSummary } from './application/invitations.ts';
+export type { StepUpDeps } from './application/step-up.ts';
+export { startStepUp, verifyStepUp } from './application/step-up.ts';

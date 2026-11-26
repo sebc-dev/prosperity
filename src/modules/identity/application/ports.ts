@@ -63,6 +63,12 @@ export interface PasskeyStore {
   recordUse(credentialId: string, counter: number, usedAt: Temporal.Instant): Promise<void>;
 }
 
+/** Passkeys actives d'un membre, pour restreindre une demande d'assertion à ses appareils. */
+export interface MemberPasskeys {
+  /** Identifiants WebAuthn (base64url) des passkeys non désactivées du membre. */
+  listActiveCredentialIds(memberId: string): Promise<readonly string[]>;
+}
+
 /** `bootstrap` : enrôlement du premier admin, jamais utilisable pour une connexion ou un autre enrôlement. */
 export type ChallengePurpose = 'authentication' | 'registration' | 'bootstrap';
 
@@ -106,7 +112,13 @@ export type VerifiedRegistration =
  * suivent le format JSON du W3C ; une réponse refusée rend `{ verified: false }` sans lever.
  */
 export interface WebAuthnCeremonies {
-  authenticationOptions(): Promise<PublicKeyCredentialRequestOptionsJSON>;
+  /**
+   * Options d'assertion. `allowCredentialIds` (identifiants WebAuthn en base64url) limite la
+   * demande à ces passkeys ; absent, la demande est ouverte (identifiants découvrables).
+   */
+  authenticationOptions(
+    allowCredentialIds?: readonly string[],
+  ): Promise<PublicKeyCredentialRequestOptionsJSON>;
   verifyAuthentication(input: {
     readonly response: AuthenticationResponseJSON;
     readonly expectedChallenge: string;
@@ -283,4 +295,24 @@ export interface RosterEntry {
 export interface MemberRoster {
   /** Triés par nom affiché, puis par identifiant. */
   listMembers(): Promise<readonly RosterEntry[]>;
+}
+
+/** Nonce de step-up tel que relu à sa consommation : à qui il a été émis, pour quoi. */
+interface StepUpGrant {
+  readonly memberId: string;
+  readonly action: string;
+  /** SHA-256 du JSON canonique des paramètres de l'acte. */
+  readonly paramsHash: Uint8Array<ArrayBuffer>;
+}
+
+/** Nonces de step-up : usage unique, courte durée de vie (table `admin_stepups`). */
+export interface StepUpStore {
+  save(
+    grant: StepUpGrant & { readonly nonce: string; readonly expiresAt: Temporal.Instant },
+  ): Promise<void>;
+  /**
+   * Consomme le nonce de façon atomique : un seul appelant le reçoit. `undefined` si le nonce est
+   * inconnu, déjà consommé ou expiré à `now`.
+   */
+  consume(nonce: string, now: Temporal.Instant): Promise<StepUpGrant | undefined>;
 }

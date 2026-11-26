@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createFakeMemberDirectory } from '../../../../test/support/identity-fakes.ts';
 import type { FakeDirectoryOptions } from '../../../../test/support/identity-fakes.ts';
+import { buildContextView } from '../domain/context-view.ts';
 import { createIdentityServices } from './identity-services.ts';
 
 const ALICE = '01900000-0000-7000-8000-00000000000a';
@@ -139,5 +140,38 @@ describe('other_members', () => {
       { display_name: 'Camille' },
       { display_name: 'Zoé' },
     ]);
+  });
+});
+
+describe('délégation à buildContextView', () => {
+  it('rend exactement la vue du domaine pour les données de l’annuaire', async () => {
+    const services = servicesWith({
+      household: HOUSEHOLD,
+      members: [
+        { id: ALICE, displayName: 'Alice', email: 'alice@example.test', role: 'admin' },
+        { id: BEA, displayName: 'Béa', email: 'bea@example.test' },
+        { id: CARL, displayName: 'Carl' },
+        { id: DENIS, displayName: 'Denis', status: 'revoked' },
+      ],
+    });
+    const result = await services.getHouseholdContext({ memberId: BEA, role: 'member' });
+    expect(result).toEqual({
+      ok: true,
+      value: buildContextView(
+        HOUSEHOLD,
+        {
+          id: BEA,
+          displayName: 'Béa',
+          email: 'bea@example.test',
+          role: 'member',
+          locale: 'fr-FR',
+          timezone: 'Europe/Paris',
+        },
+        [
+          { id: ALICE, displayName: 'Alice' },
+          { id: CARL, displayName: 'Carl' },
+        ],
+      ),
+    });
   });
 });

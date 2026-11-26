@@ -32,21 +32,25 @@ interface ViewOther {
 }
 
 /**
+ * Ordre stable des autres membres : nom affiché (collation française), puis identifiant
+ * (UUIDv7 en hexadécimal minuscule : l'ordre lexical suit l'ordre de création) pour départager
+ * deux homonymes. Ne modifie pas la liste reçue.
+ */
+export function orderOtherMembers(others: readonly ViewOther[]): ViewOther[] {
+  return others.toSorted(
+    (a, b) => a.displayName.localeCompare(b.displayName, 'fr') || a.id.localeCompare(b.id, 'en'),
+  );
+}
+
+/**
  * Assemble la vue D-16 : l'identité complète de l'appelant, le seul nom affiché des autres membres.
- * L'appelant est retiré de `other_members` même si la liste reçue le contient. Les autres sont
- * ordonnés par nom affiché (collation française), puis par identifiant (UUIDv7 en hexadécimal
- * minuscule : l'ordre lexical suit l'ordre de création) pour départager deux homonymes.
+ * L'appelant est retiré de `other_members` même si la liste reçue le contient.
  */
 export function buildContextView(
   household: { readonly name: string },
   self: ViewSelf,
   others: readonly ViewOther[],
 ): HouseholdContextView {
-  const ordered = others
-    .filter((other) => other.id !== self.id)
-    .toSorted(
-      (a, b) => a.displayName.localeCompare(b.displayName, 'fr') || a.id.localeCompare(b.id, 'en'),
-    );
   return {
     member: {
       id: self.id,
@@ -55,7 +59,9 @@ export function buildContextView(
       role: self.role,
     },
     household: { name: household.name, currency: 'EUR' },
-    other_members: ordered.map((other) => ({ display_name: other.displayName })),
+    other_members: orderOtherMembers(others.filter((other) => other.id !== self.id)).map(
+      (other) => ({ display_name: other.displayName }),
+    ),
     preferences: { locale: self.locale, timezone: self.timezone },
     accounts: [],
     write_policy: { status: 'not_configured' },

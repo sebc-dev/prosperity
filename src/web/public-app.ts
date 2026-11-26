@@ -1,4 +1,5 @@
 import { randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { hostHeaderValidation } from '@modelcontextprotocol/express';
 import express from 'express';
 import type { Express, NextFunction, Request, RequestHandler, Response, Router } from 'express';
@@ -7,6 +8,7 @@ import helmet from 'helmet';
 import type { Logger } from 'pino';
 import type { Config } from '../config/index.ts';
 import { protectedResourceMetadata } from '../mcp/prm.ts';
+import { createAssetRoutes } from './assets.ts';
 
 /** Chemins PRM servis : avec le chemin de la ressource (RFC 9728) et à la racine (repli). */
 const PRM_PATHS = [
@@ -31,6 +33,18 @@ const PROVIDER_PATHS = [
   '/.well-known/openid-configuration',
   '/.well-known/oauth-authorization-server',
 ];
+
+/**
+ * Scripts des pages d'autorisation, table fixe résolue au chargement du module : le bundle UMD de
+ * `@simplewebauthn/browser` (le paquet n'exporte que son point d'entrée ESM, d'où la dérivation depuis
+ * lui) et le script d'interaction du dépôt. Aucun CDN : la CSP n'autorise que l'origine.
+ */
+const INTERACTION_SCRIPTS = {
+  'webauthn-browser.js': fileURLToPath(
+    new URL('../dist/bundle/index.umd.min.js', import.meta.resolve('@simplewebauthn/browser')),
+  ),
+  'interaction.js': fileURLToPath(new URL('./assets/interaction.js', import.meta.url)),
+};
 
 /** Dépendances de l'application publique. */
 export interface PublicAppDeps {
@@ -114,6 +128,7 @@ export function createPublicApp(deps: PublicAppDeps): Express {
     deps.mcp,
   );
 
+  app.use('/assets', createAssetRoutes(INTERACTION_SCRIPTS));
   app.use('/token', limiter(TOKEN_LIMIT));
   app.use('/interaction/:uid/passkey', limiter(PASSKEY_LIMIT));
   app.use('/interaction', pageHeaders, deps.interactions);

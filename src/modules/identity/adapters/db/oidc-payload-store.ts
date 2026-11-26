@@ -138,3 +138,38 @@ export function createOidcAdapterFactory(
 ): (name: string) => Adapter {
   return (model) => new PostgresOidcAdapter(db, model, clock);
 }
+
+const MAX_REUSABLE_GRANTS = 10;
+
+/** Index des consentements déjà accordés (D-09), lus dans `prosperity.oidc_payloads`. */
+interface GrantIndex {
+  /**
+   * Identifiants des grants vivants (non expirés, non consommés) accordés à ce client par ce membre,
+   * le plus durable d'abord. Aucun grant d'un autre membre ni d'un autre client n'est jamais rendu.
+   */
+  liveGrantIds(accountId: string, clientId: string): Promise<string[]>;
+}
+
+/** Recherche des consentements mémorisés ; l'appelant juge ensuite si le grant couvre la demande. */
+export function createGrantIndex(db: Kysely<unknown>, clock: Clock): GrantIndex {
+  const tables = db.$extendTables<IdentityTables>();
+  return {
+    async liveGrantIds(accountId, clientId) {
+      if (uuidOrNull(accountId) === null) {
+        return [];
+      }
+      const rows = await tables
+        .selectFrom('prosperity.oidc_payloads')
+        .select('id')
+        .where('model', '=', 'Grant')
+        .where('account_id', '=', accountId)
+        .where('client_id', '=', clientId)
+        .where('consumed_at', 'is', null)
+        .where(live(clock.now().toString()))
+        .orderBy('expires_at', 'desc')
+        .limit(MAX_REUSABLE_GRANTS)
+        .execute();
+      return rows.map((row) => row.id);
+    },
+  };
+}

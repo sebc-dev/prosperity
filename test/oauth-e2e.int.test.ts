@@ -1,6 +1,6 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { decodeJwt, decodeProtectedHeader } from 'jose';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { TEST_ORIGIN } from './support/config.ts';
 import { createTestFetch, send } from './support/http.ts';
@@ -32,6 +32,11 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await fixture.close();
+});
+
+// Ces tests exercent l'écran de consentement : aucun consentement mémorisé (D-09) ne doit le masquer.
+beforeEach(async () => {
+  await fixture.forgetConsents();
 });
 
 describe('traceur : de /authorize à get_household_context par passkey et consentement', () => {

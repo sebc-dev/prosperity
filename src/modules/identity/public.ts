@@ -22,3 +22,19 @@ export { createAuditStore } from './adapters/db/audit-store.ts';
 export { createIdentityUnitOfWork } from './adapters/db/unit-of-work.ts';
 export type { BootstrapDeps } from './application/bootstrap.ts';
 export { finishBootstrap, startBootstrap } from './application/bootstrap.ts';
+export { createInvitationStore } from './adapters/db/invitation-store.ts';
+export type {
+  CheckCodeError,
+  CreateInvitationError,
+  InvitationDeps,
+  InvitationSummary,
+  RedeemInvitationError,
+  RevokeInvitationError,
+} from './application/invitations.ts';
+export {
+  checkCode,
+  createInvitation,
+  listInvitations,
+  redeemInvitation,
+  revokeInvitation,
+} from './application/invitations.ts';

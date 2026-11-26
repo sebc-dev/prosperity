@@ -87,6 +87,11 @@ function fakeChallenges(issued: IssuedChallenge[]): ChallengeStore {
   };
 }
 
+/** Le bootstrap n'invite personne : toute lecture ou écriture d'invitation est un bogue. */
+function rejectedInvitations(): Promise<never> {
+  return Promise.reject(new Error('invitations non utilisées par le bootstrap'));
+}
+
 function fakeUnitOfWork(
   options: HarnessOptions,
   h: Pick<Harness, 'writes' | 'transactions' | 'reservations'>,
@@ -112,6 +117,15 @@ function fakeUnitOfWork(
         h.writes.push({ audit: { ...entry, occurredAt: entry.occurredAt.toString() } });
         return Promise.resolve();
       },
+    },
+    invitations: {
+      create: rejectedInvitations,
+      list: rejectedInvitations,
+      findById: rejectedInvitations,
+      findByCodeHash: rejectedInvitations,
+      revoke: rejectedInvitations,
+      consume: rejectedInvitations,
+      isEmailTaken: rejectedInvitations,
     },
   };
   return {

@@ -2,6 +2,7 @@ import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
 import type { IdentityTransaction, UnitOfWork } from '../../application/ports.ts';
 import { createAuditStore } from './audit-store.ts';
+import { createInvitationStore } from './invitation-store.ts';
 import type { IdentityTables } from './tables.ts';
 
 /** Écritures d'identité liées à une transaction Kysely ; requêtes paramétrées seulement. */
@@ -50,6 +51,7 @@ function bindTransaction(trx: Kysely<unknown>): IdentityTransaction {
         .execute();
     },
     audit: createAuditStore(trx),
+    invitations: createInvitationStore(trx),
   };
 }
 

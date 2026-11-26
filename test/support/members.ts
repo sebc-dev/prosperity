@@ -3,7 +3,7 @@ import type { IdentityTables } from '../../src/modules/identity/adapters/db/tabl
 import type { MemberStatus, Role } from '../../src/modules/identity/domain/member.ts';
 
 /** Instant ISO fixe : les tests ne lisent jamais l'horloge ambiante. */
-export const SEED_INSTANT = '2026-01-01T00:00:00.000Z';
+const SEED_INSTANT = '2026-01-01T00:00:00.000Z';
 
 export interface SeedMemberInput {
   readonly displayName: string;

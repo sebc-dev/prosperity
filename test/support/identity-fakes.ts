@@ -2,11 +2,12 @@ import type {
   HouseholdRecord,
   MemberDirectory,
   MemberRecord,
+  MemberStatus,
   OtherMemberRecord,
-} from '../../src/modules/identity/application/ports.ts';
-import type { MemberStatus, Role } from '../../src/modules/identity/domain/member.ts';
+  Role,
+} from '../../src/modules/identity/public.ts';
 
-export interface FakeMember {
+interface FakeMember {
   readonly id: string;
   readonly displayName: string;
   readonly email?: string;

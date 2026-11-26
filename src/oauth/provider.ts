@@ -18,6 +18,8 @@ const STATIC_CLIENT_REDIRECT_URIS = [
 ];
 const RESOURCE_SCOPES = 'household:read household:write';
 const ACCESS_TOKEN_TTL_SECONDS = 900;
+/** Durée de vie du grant (D-14) : plafond absolu d'une session de Claude, 90 jours. */
+const GRANT_TTL_SECONDS = 90 * 24 * 60 * 60;
 
 /** Dépendances du serveur d'autorisation : tout vient de la configuration validée et de la composition. */
 export interface ProviderDeps {
@@ -98,7 +100,9 @@ function configurationOf(deps: ProviderDeps): Configuration {
     cookies: { keys: [...config.cookieKeys], long: cookieOptions, short: cookieOptions },
     clientDefaults: { id_token_signed_response_alg: 'ES256' },
     features: featuresOf(config.mcpUrl),
-    ttl: { AccessToken: ACCESS_TOKEN_TTL_SECONDS },
+    ttl: { AccessToken: ACCESS_TOKEN_TTL_SECONDS, Grant: GRANT_TTL_SECONDS },
+    // Rotation à chaque usage : le rejeu d'un refresh token consommé révoque tout le grant (T-02-15).
+    rotateRefreshToken: true,
     // Jetons indépendants de la session de navigateur, qui est transitoire (D-15).
     expiresWithSession: () => false,
     // Sans surcharge aucun refresh token n'est émis : `offline_access` est retiré hors `prompt=consent`.

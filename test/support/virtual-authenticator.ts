@@ -85,7 +85,10 @@ export interface VirtualAuthenticator {
   readonly publicKey: Uint8Array<ArrayBuffer>;
   /** Compteur de la dernière assertion produite (0 avant la première). */
   readonly counter: number;
-  register(options: PublicKeyCredentialCreationOptionsJSON): RegistrationResponseJSON;
+  /** Seul le défi des options est lu : un test peut passer le défi décodé d'une réponse HTTP. */
+  register(
+    options: Pick<PublicKeyCredentialCreationOptionsJSON, 'challenge'>,
+  ): RegistrationResponseJSON;
   authenticate(
     options: PublicKeyCredentialRequestOptionsJSON,
     overrides?: AssertionOverrides,

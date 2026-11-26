@@ -8,18 +8,25 @@ import type {
 } from 'oidc-provider';
 import type { Logger } from 'pino';
 import type { Config } from '../config/index.ts';
+import {
+  CIMD_HOSTS,
+  HOSTED_CALLBACKS,
+  hasOnlyHostedRedirects,
+  isAllowedCimdClientId,
+} from './client-policy.ts';
 import { createInteractionPolicy } from './interaction-policy.ts';
 import { REFRESH_ABSOLUTE_SECONDS, refreshTokenTtl } from './provider-ttl.ts';
 
 /** Client statique « filet » : saisi par le membre via « Use your own OAuth client » (CONN-03). */
 const STATIC_CLIENT_ID = 'claude-web';
-const STATIC_CLIENT_REDIRECT_URIS = [
-  'https://claude.ai/api/mcp/auth_callback',
-  'https://claude.com/api/mcp/auth_callback',
-];
 const RESOURCE_SCOPE_LIST = ['household:read', 'household:write'];
 const RESOURCE_SCOPES = RESOURCE_SCOPE_LIST.join(' ');
 const ACCESS_TOKEN_TTL_SECONDS = 900;
+/** Durée de cache des documents CIMD récupérés (secondes) : bornes appliquées aux en-têtes HTTP. */
+const CIMD_CACHE_SECONDS = { min: 60, max: 3600 };
+
+/** Requête sortante du serveur d'autorisation (signature de `fetch`). */
+type OutgoingFetch = NonNullable<Configuration['fetch']>;
 
 /** Dépendances du serveur d'autorisation : tout vient de la configuration validée et de la composition. */
 export interface ProviderDeps {
@@ -32,6 +39,10 @@ export interface ProviderDeps {
   readonly logger: Logger;
   /** `client_name` auto-déclaré du client statique : sert aux tests, jamais affiché (D-09). */
   readonly clientName?: string;
+  /** Hôtes dont un document CIMD est récupéré ; production : `CIMD_HOSTS`. Couture de test. */
+  readonly cimdHosts?: readonly string[];
+  /** Requêtes sortantes (récupération des documents CIMD) ; production : le `fetch` du runtime. */
+  readonly fetch?: OutgoingFetch;
 }
 
 /** Scopes de ressource demandés par la requête d'autorisation en cours (ceux que le serveur connaît). */
@@ -80,7 +91,7 @@ function staticClient(clientName: string | undefined): ClientMetadata {
     token_endpoint_auth_method: 'none',
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
-    redirect_uris: STATIC_CLIENT_REDIRECT_URIS,
+    redirect_uris: [...HOSTED_CALLBACKS],
     ...(clientName === undefined ? {} : { client_name: clientName }),
   };
 }
@@ -89,7 +100,10 @@ function staticClient(clientName: string | undefined): ClientMetadata {
  * Fonctionnalités : tout ce qui n'est pas nécessaire au flux est désactivé (DCR compris) ; les jetons
  * d'accès sont des JWT ES256 à audience l'URL MCP, la seule ressource connue.
  */
-function featuresOf(mcpUrl: string): Configuration['features'] {
+function featuresOf(
+  mcpUrl: string,
+  cimdHosts: readonly string[],
+): NonNullable<Configuration['features']> {
   const resourceServer = {
     scope: RESOURCE_SCOPES,
     audience: mcpUrl,
@@ -104,6 +118,16 @@ function featuresOf(mcpUrl: string): Configuration['features'] {
     dPoP: { enabled: false },
     pushedAuthorizationRequests: { enabled: false },
     registration: { enabled: false },
+    // CIMD (draft-03) : le serveur ne télécharge qu'un document hébergé par claude.ai / claude.com
+    // (`allowFetch`, avant toute requête sortante) et ne sert qu'un client dont les redirect URIs sont
+    // les callbacks hébergés (`allowClient`, à chaque usage, cache compris).
+    clientIdMetadataDocument: {
+      enabled: true,
+      ack: 'draft-03',
+      allowFetch: (_ctx, clientId) => isAllowedCimdClientId(clientId, cimdHosts),
+      allowClient: (_ctx, client) => hasOnlyHostedRedirects(client.redirectUris, HOSTED_CALLBACKS),
+      cacheDuration: CIMD_CACHE_SECONDS,
+    },
     revocation: { enabled: true },
     resourceIndicators: {
       enabled: true,
@@ -131,7 +155,7 @@ function configurationOf(deps: ProviderDeps): Configuration {
     jwks: { keys: config.signingJwks.keys.map((key) => ({ ...key })) },
     cookies: { keys: [...config.cookieKeys], long: cookieOptions, short: cookieOptions },
     clientDefaults: { id_token_signed_response_alg: 'ES256' },
-    features: featuresOf(config.mcpUrl),
+    features: featuresOf(config.mcpUrl, deps.cimdHosts ?? CIMD_HOSTS),
     ttl: {
       AccessToken: ACCESS_TOKEN_TTL_SECONDS,
       // Le grant borne le refresh token : 90 jours, plafond absolu d'une session de Claude (D-14).
@@ -147,11 +171,29 @@ function configurationOf(deps: ProviderDeps): Configuration {
     issueRefreshToken: (_ctx, client) => client.grantTypeAllowed('refresh_token'),
     findAccount: deps.findAccount,
     loadExistingGrant: grantLoader(deps),
+    ...(deps.fetch === undefined ? {} : { fetch: deps.fetch }),
     interactions: {
       url: (_ctx, interaction) => `/interaction/${interaction.uid}`,
       policy: createInteractionPolicy(),
     },
   };
+}
+
+/**
+ * Trace de chaque autorisation : `client_id` et hostname de la redirect URI, jamais un code ni un
+ * jeton. C'est ainsi que l'identifiant réellement présenté par claude.ai est relevé en fin de phase.
+ */
+function logAuthorization(logger: Logger, ctx: KoaContextWithOIDC): void {
+  const clientId = ctx.oidc.params?.['client_id'];
+  const redirectUri = ctx.oidc.params?.['redirect_uri'];
+  logger.info(
+    {
+      event: 'oauth.authorization',
+      clientId: typeof clientId === 'string' ? clientId : undefined,
+      redirectHost: typeof redirectUri === 'string' ? URL.parse(redirectUri)?.hostname : undefined,
+    },
+    'autorisation OAuth accordée',
+  );
 }
 
 /**
@@ -163,6 +205,9 @@ function configurationOf(deps: ProviderDeps): Configuration {
 export function createProvider(deps: ProviderDeps): Provider {
   const provider = new Provider(deps.config.issuer, configurationOf(deps));
   provider.proxy = true;
+  provider.on('authorization.success', (ctx) => {
+    logAuthorization(deps.logger, ctx);
+  });
   provider.on('server_error', (_ctx, error) => {
     deps.logger.error({ err: error }, 'erreur du serveur d autorisation');
   });

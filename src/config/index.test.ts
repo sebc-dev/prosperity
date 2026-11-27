@@ -1,7 +1,13 @@
 import { calculateJwkThumbprint } from 'jose';
 import { describe, expect, it } from 'vitest';
 import { TEST_ENV, TEST_ORIGIN, testConfig } from '../../test/support/config.ts';
-import { ConfigError, loadConfig, loadConfigFromProcess } from './index.ts';
+import {
+  ConfigError,
+  loadConfig,
+  loadConfigFromProcess,
+  loadRescueConfig,
+  loadRescueConfigFromProcess,
+} from './index.ts';
 
 describe('origine publique et valeurs dérivées', () => {
   it('dérive issuer, URL MCP, hôte public et RP ID d une seule origine', async () => {
@@ -184,5 +190,55 @@ describe('spike MCP Apps et écoutes', () => {
   it('accepte une écoute explicite', async () => {
     const config = await testConfig({ PROSPERITY_HEALTH_LISTEN: '0.0.0.0:65535' });
     expect(config.healthListen).toEqual({ host: '0.0.0.0', port: 65_535 });
+  });
+});
+
+describe('configuration de la commande de secours', () => {
+  const MINIMAL = {
+    PROSPERITY_DATABASE_URL: 'postgres://prosperity_app:test@127.0.0.1:5432/prosperity_test',
+    PROSPERITY_PUBLIC_ORIGIN: TEST_ORIGIN,
+  };
+
+  it('n exige que l URL de base de données et l origine publique', () => {
+    expect(loadRescueConfig(MINIMAL)).toEqual({
+      databaseUrl: MINIMAL.PROSPERITY_DATABASE_URL,
+      publicOrigin: TEST_ORIGIN,
+    });
+  });
+
+  it('ignore les autres variables, valides ou non : la commande n en a pas besoin', () => {
+    const config = loadRescueConfig({
+      ...MINIMAL,
+      PROSPERITY_SIGNING_JWKS: 'illisible',
+      PROSPERITY_COOKIE_KEYS: 'court',
+    });
+    expect(config.publicOrigin).toBe(TEST_ORIGIN);
+  });
+
+  it.each(['PROSPERITY_DATABASE_URL', 'PROSPERITY_PUBLIC_ORIGIN'] as const)(
+    'refuse %s absente ou vide en la nommant',
+    (name) => {
+      const rest = Object.fromEntries(Object.entries(MINIMAL).filter(([key]) => key !== name));
+      expect(() => loadRescueConfig(rest)).toThrow(name);
+      expect(() => loadRescueConfig({ ...MINIMAL, [name]: '' })).toThrow(name);
+    },
+  );
+
+  it('applique les mêmes règles que la configuration complète à l origine publique', () => {
+    for (const origin of ['http://prosperity.test', 'https://prosperity.test/', 'x']) {
+      expect(() => loadRescueConfig({ ...MINIMAL, PROSPERITY_PUBLIC_ORIGIN: origin })).toThrow(
+        ConfigError,
+      );
+    }
+  });
+
+  it('ne reproduit pas l URL de la base dans le message d erreur', () => {
+    expect(() =>
+      loadRescueConfig({ ...MINIMAL, PROSPERITY_PUBLIC_ORIGIN: 'http://secret-hote.test' }),
+    ).not.toThrow(/prosperity_app:test/);
+  });
+
+  it('lit l environnement du processus', () => {
+    expect(() => loadRescueConfigFromProcess()).toThrow(/PROSPERITY_DATABASE_URL/);
   });
 });

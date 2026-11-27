@@ -240,3 +240,32 @@ export async function loadConfig(env: Env): Promise<Config> {
 export function loadConfigFromProcess(): Promise<Config> {
   return loadConfig(process.env);
 }
+
+/** Ce que lit la commande de secours : la base et l'origine publique, rien d'autre. */
+export type RescueConfig = Pick<Config, 'databaseUrl' | 'publicOrigin'>;
+
+/**
+ * Configuration minimale de la commande de secours (D-13) : `PROSPERITY_DATABASE_URL` et
+ * `PROSPERITY_PUBLIC_ORIGIN`, validées comme la configuration complète. Les secrets de signature, de
+ * cookies et d'admin ne sont ni exigés ni lus. Lève `ConfigError` (message sans valeur).
+ */
+export function loadRescueConfig(env: Env): RescueConfig {
+  const raw = createEnv({
+    server: {
+      PROSPERITY_DATABASE_URL: SHAPE.PROSPERITY_DATABASE_URL,
+      PROSPERITY_PUBLIC_ORIGIN: SHAPE.PROSPERITY_PUBLIC_ORIGIN,
+    },
+    runtimeEnv: env,
+    emptyStringAsUndefined: true,
+    onValidationError: failValidation,
+  });
+  return {
+    databaseUrl: raw.PROSPERITY_DATABASE_URL,
+    publicOrigin: raw.PROSPERITY_PUBLIC_ORIGIN,
+  };
+}
+
+/** Point d'entrée de la commande de secours : lecture de `process.env` limitée à ses deux variables. */
+export function loadRescueConfigFromProcess(): RescueConfig {
+  return loadRescueConfig(process.env);
+}

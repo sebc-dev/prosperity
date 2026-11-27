@@ -74,3 +74,4 @@ export {
 } from './application/reattachment.ts';
 export { parseCode } from './domain/codes.ts';
 export { redeemCodeEnrolment } from './application/code-redeem.ts';
+export { RESCUE_LINK_HOURS } from './domain/reattachment.ts';

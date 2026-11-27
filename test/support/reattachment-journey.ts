@@ -3,7 +3,16 @@ import { adminStepUp } from './admin.ts';
 import { startInvitationJourney } from './invitation-journey.ts';
 import type { InvitationJourney } from './invitation-journey.ts';
 import { seedMember, seedPasskey } from './members.ts';
-import { answerConsent, createPkce, loginWithPasskey, redeemWithInvitation } from './oauth-flow.ts';
+import { TEST_ORIGIN } from './config.ts';
+import {
+  CLAUDE_CALLBACK,
+  CLAUDE_CLIENT_ID,
+  answerConsent,
+  createPkce,
+  loginWithPasskey,
+  postToken,
+  redeemWithInvitation,
+} from './oauth-flow.ts';
 import type { Browser, Observed } from './oauth-flow.ts';
 import type { VirtualAuthenticator } from './virtual-authenticator.ts';
 
@@ -39,10 +48,17 @@ export interface ReattachmentJourney extends InvitationJourney {
    * rend le jeton d'accès.
    */
   tokenVia(enter: EnterStep): Promise<string>;
+  /** Comme `tokenVia`, en rendant aussi le refresh token. */
+  tokensVia(enter: EnterStep): Promise<{ readonly access: string; readonly refresh: string }>;
+  /** Échange d'un refresh token : le corps JSON de la réponse brute. */
+  refresh(refreshToken: string): Promise<unknown>;
+  /** Saisie d'un code dans l'écran de login (`code/check`) : statut et corps de la réponse brute. */
+  checkCode(code: string): Promise<{ readonly status: number; readonly body: string }>;
   /** `get_household_context` : l'identifiant du membre vu par Claude avec ce jeton. */
   memberIdOf(accessToken: string): Promise<string>;
 }
 
+const Tokens = z.object({ access_token: z.string(), refresh_token: z.string() });
 const Context = z.object({ member: z.object({ id: z.string() }) });
 
 function linkResponse(response: Observed): AdminLinkResponse {
@@ -103,6 +119,31 @@ export function enterWithCode(authenticator: VirtualAuthenticator, code: string)
     redeemWithInvitation(browser, interactionUrl, authenticator, code);
 }
 
+/** Parcours OAuth complet d'un membre : `/authorize`, `enter`, consentement éventuel, échange du code. */
+function tokensVia(journey: InvitationJourney): ReattachmentJourney['tokensVia'] {
+  return async (enter) => {
+    const browser = journey.newBrowser();
+    const pkce = createPkce();
+    const interaction = await journey.startAuthorization(browser, pkce);
+    const entered = await enter(browser, interaction);
+    // Un consentement déjà accordé (même client, même membre) mène directement au callback.
+    const done =
+      entered.external === undefined
+        ? await answerConsent(browser, entered.page.url, 'consent')
+        : entered;
+    const response = await postToken(browser, TEST_ORIGIN, {
+      grant_type: 'authorization_code',
+      code: done.external?.searchParams.get('code') ?? '',
+      code_verifier: pkce.verifier,
+      redirect_uri: CLAUDE_CALLBACK,
+      client_id: CLAUDE_CLIENT_ID,
+      resource: `${TEST_ORIGIN}/mcp`,
+    });
+    const tokens = Tokens.parse(JSON.parse(response.text));
+    return { access: tokens.access_token, refresh: tokens.refresh_token };
+  };
+}
+
 export async function startReattachmentJourney(): Promise<ReattachmentJourney> {
   const journey = await startInvitationJourney();
   const bobDevice = journey.newAuthenticator();
@@ -112,22 +153,30 @@ export async function startReattachmentJourney(): Promise<ReattachmentJourney> {
     role: 'member',
   });
   await seedPasskey(journey.db, bobId, bobDevice);
+  const tokens = tokensVia(journey);
   return {
     ...journey,
     bobId,
     bobDevice,
     ...adminActions(journey),
     async tokenVia(enter) {
+      return (await tokens(enter)).access;
+    },
+    tokensVia: tokens,
+    async refresh(refreshToken) {
+      const response = await postToken(journey.newBrowser(), TEST_ORIGIN, {
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: CLAUDE_CLIENT_ID,
+        resource: `${TEST_ORIGIN}/mcp`,
+      });
+      return z.unknown().parse(JSON.parse(response.text));
+    },
+    async checkCode(code) {
       const browser = journey.newBrowser();
-      const pkce = createPkce();
-      const interaction = await journey.startAuthorization(browser, pkce);
-      const entered = await enter(browser, interaction);
-      // Un consentement déjà accordé (même client, même membre) mène directement au callback.
-      const done =
-        entered.external === undefined
-          ? await answerConsent(browser, entered.page.url, 'consent')
-          : entered;
-      return journey.exchange(browser, pkce, done.external?.searchParams.get('code') ?? '');
+      const interaction = await journey.startAuthorization(browser, createPkce());
+      const response = await browser.postJson(`${interaction}/code/check`, { code });
+      return { status: response.status, body: response.text };
     },
     async memberIdOf(accessToken) {
       return Context.parse(await journey.householdContext(accessToken)).member.id;

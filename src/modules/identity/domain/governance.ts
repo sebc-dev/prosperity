@@ -12,9 +12,25 @@ export type RevocationError = 'not-admin' | 'target-not-found' | 'already-revoke
 
 export type PromotionError = 'not-admin' | 'target-not-found' | 'target-revoked' | 'already-admin';
 
-/** Seul un admin actif peut gouverner : un acteur révoqué ou inconnu n'a aucun pouvoir. */
-function isActiveAdmin(actor: GovernedMember | undefined): boolean {
-  return actor?.role === 'admin' && actor.status === 'active';
+/**
+ * Premiers refus communs aux deux actes, dans cet ordre : seul un admin actif peut gouverner (un
+ * acteur révoqué ou inconnu n'a aucun pouvoir), la cible doit exister, puis ne pas être révoquée
+ * (`whenRevoked`, propre à chaque acte). Rend la cible quand elle peut être jugée.
+ */
+function findActiveTarget<Refusal extends string>(
+  actor: GovernedMember | undefined,
+  target: GovernedMember | undefined,
+  whenRevoked: Refusal,
+): Result<GovernedMember, 'not-admin' | 'target-not-found' | Refusal> {
+  if (actor?.role !== 'admin' || actor.status !== 'active') {
+    return { ok: false, error: 'not-admin' };
+  }
+  if (target === undefined) {
+    return { ok: false, error: 'target-not-found' };
+  }
+  return target.status === 'revoked'
+    ? { ok: false, error: whenRevoked }
+    : { ok: true, value: target };
 }
 
 /**
@@ -28,21 +44,15 @@ export function decideRevocation(input: {
   readonly target: GovernedMember | undefined;
   readonly activeAdminIds: readonly string[];
 }): Result<'revoke', RevocationError> {
-  const { actor, target, activeAdminIds } = input;
-  if (!isActiveAdmin(actor)) {
-    return { ok: false, error: 'not-admin' };
+  const found = findActiveTarget(input.actor, input.target, 'already-revoked');
+  if (!found.ok) {
+    return found;
   }
-  if (target === undefined) {
-    return { ok: false, error: 'target-not-found' };
-  }
-  if (target.status === 'revoked') {
-    return { ok: false, error: 'already-revoked' };
-  }
-  const otherAdmins = activeAdminIds.filter((id) => id !== target.id);
-  if (target.role === 'admin' && otherAdmins.length === 0) {
-    return { ok: false, error: 'last-admin' };
-  }
-  return { ok: true, value: 'revoke' };
+  const { id, role } = found.value;
+  const otherAdmins = input.activeAdminIds.filter((adminId) => adminId !== id);
+  return role === 'admin' && otherAdmins.length === 0
+    ? { ok: false, error: 'last-admin' }
+    : { ok: true, value: 'revoke' };
 }
 
 /**
@@ -53,18 +63,11 @@ export function decidePromotion(input: {
   readonly actor: GovernedMember | undefined;
   readonly target: GovernedMember | undefined;
 }): Result<'promote', PromotionError> {
-  const { actor, target } = input;
-  if (!isActiveAdmin(actor)) {
-    return { ok: false, error: 'not-admin' };
+  const found = findActiveTarget(input.actor, input.target, 'target-revoked');
+  if (!found.ok) {
+    return found;
   }
-  if (target === undefined) {
-    return { ok: false, error: 'target-not-found' };
-  }
-  if (target.status === 'revoked') {
-    return { ok: false, error: 'target-revoked' };
-  }
-  if (target.role === 'admin') {
-    return { ok: false, error: 'already-admin' };
-  }
-  return { ok: true, value: 'promote' };
+  return found.value.role === 'admin'
+    ? { ok: false, error: 'already-admin' }
+    : { ok: true, value: 'promote' };
 }

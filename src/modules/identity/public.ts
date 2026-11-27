@@ -57,4 +57,4 @@ export type { InvitationSummary } from './application/invitations.ts';
 export type { StepUpAct, StepUpDeps } from './application/step-up.ts';
 export { startStepUp, verifyStepUp } from './application/step-up.ts';
 export type { GovernanceDeps } from './application/governance.ts';
-export { revokeMember } from './application/governance.ts';
+export { promoteMember, revokeMember } from './application/governance.ts';

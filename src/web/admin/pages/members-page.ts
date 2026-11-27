@@ -8,11 +8,15 @@ const STATUS_LABELS = { active: 'actif', revoked: 'révoqué' } as const;
 
 /** Une ligne du tableau : toute valeur est interpolée par `html`, donc échappée. */
 function row(entry: RosterEntry): SafeHtml {
-  const revoke =
-    entry.status === 'active'
-      ? html`<button type="button" data-action="revoke-member" data-id="${entry.id}">Révoquer</button>`
+  const active = entry.status === 'active';
+  const promote =
+    active && entry.role === 'member'
+      ? html`<button type="button" data-action="promote-member" data-id="${entry.id}">Promouvoir admin</button>`
       : html``;
-  return html`<tr><td>${entry.displayName}</td><td>${entry.email}</td><td>${ROLE_LABELS[entry.role]}</td><td>${STATUS_LABELS[entry.status]}</td><td>${revoke}</td></tr>
+  const revoke = active
+    ? html`<button type="button" data-action="revoke-member" data-id="${entry.id}">Révoquer</button>`
+    : html``;
+  return html`<tr><td>${entry.displayName}</td><td>${entry.email}</td><td>${ROLE_LABELS[entry.role]}</td><td>${STATUS_LABELS[entry.status]}</td><td>${promote}${revoke}</td></tr>
 `;
 }
 

@@ -76,6 +76,7 @@ None yet.
 - [Phase 1] Stryker : ne pas committer le fichier d'incrémental (bug #6004).
 - [Phase 1] Résiduels sécurité non bloquants R1-R7 et drapeau `local-container-exec` à traiter ou accepter (voir 01-SECURITY.md) ; 01-VALIDATION.md encore en draft (audit Nyquist non fait).
 - [Phase 2] URL CIMD de claude.ai non documentée. Le rendu MCP Apps sur connecteur custom est peu fiable (ticket ext-apps #671) et `_meta.ui.visibility` n'est pas vérifié. `_meta.ui.domain` dérive de l'URL : figer l'URL publique dès la phase 2.
+- [Phase 2] ÉCART OUVERT (constaté au plan 02-22, décision humaine B du 2026-11-27) : un jeton d'accès émis avant la révocation d'un membre redevient valable après sa réactivation, jusqu'à son expiration (≤ 15 min) ; le vérificateur (`src/mcp/auth.ts`) ne relit que le statut. Correctif retenu : plan de rattrapage après la vérification de phase (génération de jetons par membre, migration 0008, claim dans le JWT, test « jeton d'avant refusé après réactivation »), à exécuter avant toute réactivation en production. Ne pas accepter comme risque résiduel.
 - [Phase 3] RLS avec pool (`SET LOCAL` par transaction avec Kysely) et `Temporal` dans TS 6.0.3 sont à prototyper.
 - [Phase 8] Disponibilité de `listTools().fileArgs` chez les lecteurs du foyer : à vérifier avant de construire l'import.
 - [Research] Des exemples Python (ruff, pyright, import-linter, mutmut, Hypothesis) subsistent dans ARCHITECTURE.md et PITFALLS.md : les traduire vers les outils TS retenus pendant la recherche de phase.

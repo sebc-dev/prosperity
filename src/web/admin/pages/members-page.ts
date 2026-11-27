@@ -8,7 +8,11 @@ const STATUS_LABELS = { active: 'actif', revoked: 'révoqué' } as const;
 
 /** Une ligne du tableau : toute valeur est interpolée par `html`, donc échappée. */
 function row(entry: RosterEntry): SafeHtml {
-  return html`<tr><td>${entry.displayName}</td><td>${entry.email}</td><td>${ROLE_LABELS[entry.role]}</td><td>${STATUS_LABELS[entry.status]}</td></tr>
+  const revoke =
+    entry.status === 'active'
+      ? html`<button type="button" data-action="revoke-member" data-id="${entry.id}">Révoquer</button>`
+      : html``;
+  return html`<tr><td>${entry.displayName}</td><td>${entry.email}</td><td>${ROLE_LABELS[entry.role]}</td><td>${STATUS_LABELS[entry.status]}</td><td>${revoke}</td></tr>
 `;
 }
 
@@ -19,7 +23,7 @@ export function renderMembersPage(nonce: string, members: readonly RosterEntry[]
     'Membres du foyer',
     html`<h1>Membres du foyer</h1>
 <table>
-<thead><tr><th>Nom</th><th>Email (étiquette)</th><th>Rôle</th><th>Statut</th></tr></thead>
+<thead><tr><th>Nom</th><th>Email (étiquette)</th><th>Rôle</th><th>Statut</th><th></th></tr></thead>
 <tbody>
 ${members.map(row)}</tbody>
 </table>

@@ -12,6 +12,8 @@ import { pageHeaders, sameOriginWrites } from './admin-headers.ts';
 import { createBootstrapRoutes } from './bootstrap-routes.ts';
 import { createInvitationRoutes } from './invitation-routes.ts';
 import type { InvitationRoutesDeps } from './invitation-routes.ts';
+import { createMemberRoutes } from './member-routes.ts';
+import type { MemberRoutesDeps } from './member-routes.ts';
 import { createMembersRoutes } from './members-routes.ts';
 import { createSessionRoutes } from './session-routes.ts';
 import { createStepUpRoutes } from './stepup-routes.ts';
@@ -37,6 +39,8 @@ export interface AdminAppDeps {
   readonly sessions: AdminSessionDeps;
   /** Actes d'admin : step-up par acte et invitations (D-06, D-10). */
   readonly acts: InvitationRoutesDeps;
+  /** Gouvernance des membres : révocation (et, plus tard, promotion), derrière le même step-up. */
+  readonly governance: MemberRoutesDeps;
   readonly logger: Logger;
 }
 
@@ -88,6 +92,7 @@ export function createAdminApp(deps: AdminAppDeps): Express {
   app.use(createMembersRoutes(deps.sessions));
   app.use(createStepUpRoutes(deps.acts));
   app.use(createInvitationRoutes(deps.acts));
+  app.use(createMemberRoutes(deps.governance));
 
   app.use(notFound);
   app.use(failureReply(deps.logger));

@@ -5,6 +5,7 @@ import type { Config } from '../config/index.ts';
 import {
   createAdminSessionStore,
   createChallengeStore,
+  createGovernanceUnitOfWork,
   createIdentityUnitOfWork,
   createInvitationStore,
   createMemberDirectory,
@@ -16,9 +17,21 @@ import {
 } from '../modules/identity/public.ts';
 import type { Clock } from '../shared/clock.ts';
 import { createAdminApp } from '../web/admin/admin-app.ts';
+import type { AdminAppDeps } from '../web/admin/admin-app.ts';
 
 /** Nom du site affiché par les gestionnaires de passkeys (le même que sur l'écoute publique). */
 const RP_NAME = 'Prosperity';
+
+/** Actes de gouvernance (révocation, promotion) : même garde et même step-up, transaction dédiée. */
+function governanceDeps(base: {
+  readonly sessions: AdminAppDeps['sessions'];
+  readonly stepUp: AdminAppDeps['acts']['stepUp'];
+  readonly db: Kysely<unknown>;
+  readonly clock: Clock;
+}): AdminAppDeps['governance'] {
+  const { sessions, stepUp, db, clock } = base;
+  return { sessions, stepUp, governance: { unitOfWork: createGovernanceUnitOfWork(db), clock } };
+}
 
 /**
  * Composition de l'application d'admin : les services d'identité du bootstrap (cérémonies WebAuthn
@@ -46,6 +59,15 @@ export function composeAdminApp(deps: {
     clock,
     adminOrigin: config.adminOrigin,
   };
+  const stepUp = {
+    ceremonies,
+    passkeys,
+    memberPasskeys: createMemberPasskeys(db),
+    directory,
+    stepUps: createStepUpStore(db),
+    clock,
+    adminOrigin: config.adminOrigin,
+  };
   return createAdminApp({
     config,
     logger,
@@ -61,15 +83,7 @@ export function composeAdminApp(deps: {
     sessions,
     acts: {
       sessions,
-      stepUp: {
-        ceremonies,
-        passkeys,
-        memberPasskeys: createMemberPasskeys(db),
-        directory,
-        stepUps: createStepUpStore(db),
-        clock,
-        adminOrigin: config.adminOrigin,
-      },
+      stepUp,
       invitations: {
         ceremonies,
         challenges,
@@ -79,5 +93,6 @@ export function composeAdminApp(deps: {
         clock,
       },
     },
+    governance: governanceDeps({ sessions, stepUp, db, clock }),
   });
 }

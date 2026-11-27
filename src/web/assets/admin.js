@@ -1,4 +1,4 @@
-// Script navigateur des pages d'admin (bootstrap du premier admin, connexion, déconnexion, invitations).
+// Script navigateur des pages d'admin (bootstrap du premier admin, connexion, déconnexion, invitations, révocation de membres).
 // Servi tel quel par /assets/admin.js, sous la CSP `script-src 'self'` : pas de module, pas de CDN.
 // `SimpleWebAuthnBrowser` vient de /assets/webauthn-browser.js, chargé juste avant.
 (function () {
@@ -17,6 +17,8 @@
     forbidden: 'Opération refusée.',
     email_taken: 'Cette étiquette d’email est déjà portée par un membre.',
     invitation_final: 'Cette invitation est déjà utilisée ou révoquée.',
+    already_revoked: 'Ce membre est déjà révoqué.',
+    last_admin: 'Impossible : ce membre est le dernier administrateur actif du foyer.',
   };
 
   // La boîte d'erreur est relue à chaque appel : la page est remplacée après une création.
@@ -174,12 +176,28 @@
       });
   }
 
+  // Révocation d'un membre : step-up lié à l'acte et à l'identifiant de la cible, puis l'acte ;
+  // la page est rechargée pour montrer le nouveau statut.
+  function revokeMember(button) {
+    var id = button.getAttribute('data-id') || '';
+    return stepUp('member.revoke', { memberId: id })
+      .then(function (assertion) {
+        return postJson('/members/' + encodeURIComponent(id) + '/revoke', {
+          assertion: assertion,
+        });
+      })
+      .then(function () {
+        location.assign('/');
+      });
+  }
+
   var actions = {
     bootstrap: bootstrap,
     login: login,
     logout: logout,
     'create-invitation': createInvitation,
     'revoke-invitation': revokeInvitation,
+    'revoke-member': revokeMember,
   };
 
   document.addEventListener('click', function (event) {

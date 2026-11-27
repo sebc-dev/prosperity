@@ -32,7 +32,10 @@ export {
   createOidcAdapterFactory,
 } from './adapters/db/oidc-payload-store.ts';
 export { createAuditStore } from './adapters/db/audit-store.ts';
-export { createIdentityUnitOfWork } from './adapters/db/unit-of-work.ts';
+export {
+  createGovernanceUnitOfWork,
+  createIdentityUnitOfWork,
+} from './adapters/db/unit-of-work.ts';
 export type { BootstrapDeps } from './application/bootstrap.ts';
 export { finishBootstrap, startBootstrap } from './application/bootstrap.ts';
 export { createInvitationStore } from './adapters/db/invitation-store.ts';
@@ -53,3 +56,5 @@ export { createStepUpStore } from './adapters/db/stepup-store.ts';
 export type { InvitationSummary } from './application/invitations.ts';
 export type { StepUpAct, StepUpDeps } from './application/step-up.ts';
 export { startStepUp, verifyStepUp } from './application/step-up.ts';
+export type { GovernanceDeps } from './application/governance.ts';
+export { revokeMember } from './application/governance.ts';

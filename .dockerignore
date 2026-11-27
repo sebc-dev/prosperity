@@ -13,3 +13,4 @@ quality
 docs
 semgrep
 deploy
+**/*.test.ts

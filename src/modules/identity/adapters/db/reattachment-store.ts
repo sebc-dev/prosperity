@@ -6,20 +6,13 @@ import type {
   ReattachmentRecord,
   ReattachmentStore,
 } from '../../application/ports.ts';
+import { instantOf, optionalInstantOf } from './instants.ts';
 import type { IdentityTables } from './tables.ts';
 
 const Uuid = z.uuid();
 
 type Tables = Kysely<IdentityTables>;
 type LinkRow = Selectable<IdentityTables['prosperity.reattachment_links']>;
-
-function instantOf(value: Date): Temporal.Instant {
-  return Temporal.Instant.fromEpochMilliseconds(value.getTime());
-}
-
-function optionalInstantOf(value: Date | null): Temporal.Instant | undefined {
-  return value === null ? undefined : instantOf(value);
-}
 
 function recordOf(row: LinkRow): ReattachmentRecord {
   return {

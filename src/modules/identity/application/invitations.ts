@@ -12,9 +12,8 @@ import { invitationExpiry, invitationState } from '../domain/invitation.ts';
 import type { InvitationState } from '../domain/invitation.ts';
 import type { Principal } from '../domain/member.ts';
 import { challengeExpiry } from '../domain/passkey.ts';
-import { consumeAnnouncedChallenge } from './challenge.ts';
 import { hashCode, hashFromHex } from './code-hash.ts';
-import { newPasskey } from './enrolment.ts';
+import { newPasskey, verifyEnrolment } from './enrolment.ts';
 import type {
   ChallengeContext,
   ChallengeStore,
@@ -232,24 +231,16 @@ export async function redeemInvitation(
   expectedOrigin: string,
 ): Promise<Result<{ readonly memberId: string }, RedeemInvitationError>> {
   const now = deps.clock.now();
-  const issued = await consumeAnnouncedChallenge(
-    deps.challenges,
-    response.response.clientDataJSON,
-    'registration',
-    now,
-  );
-  const context = issued === undefined ? undefined : redeemContextOf(issued.context);
-  if (issued === undefined || context === undefined) {
-    return { ok: false, error: 'challenge-invalid' };
-  }
-  const verification = await deps.ceremonies.verifyRegistration({
+  const enrolled = await verifyEnrolment(deps, {
     response,
-    expectedChallenge: issued.challenge,
     expectedOrigin,
+    now,
+    parseContext: redeemContextOf,
   });
-  if (!verification.verified) {
-    return { ok: false, error: 'verification-failed' };
+  if (!enrolled.ok) {
+    return enrolled;
   }
+  const { context, verification } = enrolled.value;
   const { memberId, codeHash } = context;
   const consumed = await deps.unitOfWork.transact(async (tx) => {
     const invitation = await tx.invitations.consume(codeHash, memberId, now);

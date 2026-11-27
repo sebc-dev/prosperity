@@ -1,20 +1,13 @@
 import { sql } from 'kysely';
 import type { Kysely, Selectable } from 'kysely';
 import type { InvitationRecord, InvitationStore } from '../../application/ports.ts';
+import { instantOf, optionalInstantOf } from './instants.ts';
 import type { IdentityTables } from './tables.ts';
 
 const UUID_FORMAT = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 
 type Tables = Kysely<IdentityTables>;
 type InvitationRow = Selectable<IdentityTables['prosperity.invitations']>;
-
-function instantOf(value: Date): Temporal.Instant {
-  return Temporal.Instant.fromEpochMilliseconds(value.getTime());
-}
-
-function optionalInstantOf(value: Date | null): Temporal.Instant | undefined {
-  return value === null ? undefined : instantOf(value);
-}
 
 function recordOf(row: InvitationRow): InvitationRecord {
   return {

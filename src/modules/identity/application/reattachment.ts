@@ -21,9 +21,8 @@ import type {
   LinkPurpose,
   LinkPurposeError,
 } from '../domain/reattachment.ts';
-import { consumeAnnouncedChallenge } from './challenge.ts';
 import { hashCode, hashFromHex } from './code-hash.ts';
-import { newPasskey } from './enrolment.ts';
+import { newPasskey, verifyEnrolment } from './enrolment.ts';
 import type { CheckCodeError, RedeemInvitationError } from './invitations.ts';
 import type {
   ChallengeContext,
@@ -287,24 +286,16 @@ export async function redeemReattachmentLink(
   expectedOrigin: string,
 ): Promise<Result<{ readonly memberId: string }, RedeemReattachmentError>> {
   const now = deps.clock.now();
-  const issued = await consumeAnnouncedChallenge(
-    deps.challenges,
-    response.response.clientDataJSON,
-    'registration',
-    now,
-  );
-  const context = issued === undefined ? undefined : redeemContextOf(issued.context);
-  if (issued === undefined || context === undefined) {
-    return { ok: false, error: 'challenge-invalid' };
-  }
-  const verification = await deps.ceremonies.verifyRegistration({
+  const enrolled = await verifyEnrolment(deps, {
     response,
-    expectedChallenge: issued.challenge,
     expectedOrigin,
+    now,
+    parseContext: redeemContextOf,
   });
-  if (!verification.verified) {
-    return { ok: false, error: 'verification-failed' };
+  if (!enrolled.ok) {
+    return enrolled;
   }
+  const { context, verification } = enrolled.value;
   const { memberId, codeHash, purpose } = context;
   const consumed = await deps.unitOfWork.transact(async (tx) => {
     const member = await tx.reattachments.lockMember(memberId);

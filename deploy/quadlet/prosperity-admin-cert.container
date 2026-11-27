@@ -1,0 +1,36 @@
+# Certificat de l'hôte d'administration (D-11, Q1c) : `lego` (ACME, Let's Encrypt) en DNS-01
+# Cloudflare, joué par prosperity-admin-cert.timer chaque jour. `lego run` obtient le certificat la
+# première fois et ne le renouvelle que lorsqu'il reste moins de 30 jours (`LEGO_RENEW_DAYS`).
+#
+# Le certificat (`admin.crt`) et sa clé (`admin.key`, 0600, propriété de l'utilisateur de l'hôte)
+# s'écrivent dans `%h/.local/share/prosperity/lego/certificates`, que l'app monte en lecture seule : aucune
+# copie. `ExecStartPost` envoie ensuite `SIGHUP` à l'app, qui relit le certificat sans redémarrer
+# (plan 02-23) ; le signal part aussi quand rien n'a changé, ce qui est sans effet. Le `-` initial
+# ignore l'échec (app arrêtée) : le renouvellement ne doit pas dépendre de l'app.
+#
+# Hors dépôt (T-02-46) : le secret `prosperity-cloudflare-dns-token` (jeton API limité à la zone,
+# Zone:DNS:Edit et Zone:Zone:Read) et le fichier d'environnement 0600 `%h/.config/prosperity/lego.env`
+# (LEGO_DOMAINS=<hôte d'admin>, LEGO_EMAIL=<email ACME>, LEGO_ACCEPT_TOS=true).
+# [ASSUMED] noms de fichiers `certificates/admin.crt|key` de `lego` v5 avec `LEGO_CERT_NAME=admin`,
+# à constater à la première émission (runbook).
+[Unit]
+Description=Renouvellement du certificat de l'hôte d'administration (D-11)
+
+[Container]
+ContainerName=prosperity-admin-cert
+Image=docker.io/goacme/lego:v5.6.0@sha256:6f1583fc026a455ea46a7a5858c576105bb69c2e2de69db391cab7f14750350c
+Exec=run
+EnvironmentFile=%h/.config/prosperity/lego.env
+Environment=LEGO_PATH=/data
+Environment=LEGO_DNS=cloudflare
+Environment=LEGO_CERT_NAME=admin
+Environment=LEGO_RENEW_DAYS=30
+Secret=prosperity-cloudflare-dns-token,type=env,target=CF_DNS_API_TOKEN
+Volume=%h/.local/share/prosperity/lego:/data
+NoNewPrivileges=true
+DropCapability=all
+
+[Service]
+Type=oneshot
+TimeoutStartSec=15min
+ExecStartPost=-/usr/bin/podman kill --signal HUP prosperity-app

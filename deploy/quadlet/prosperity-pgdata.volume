@@ -1,0 +1,6 @@
+# Volume des données PostgreSQL de Prosperity (OPS-01, D-04). Monté sur `/var/lib/postgresql` par
+# prosperity-postgres.container (le PGDATA de l'image 18 est `/var/lib/postgresql/18/docker`).
+# C'est le seul état à sauvegarder : `pg_dump` quotidien (CLAUDE.md § 3.7), jamais une copie à chaud
+# du volume.
+[Volume]
+VolumeName=prosperity-pgdata

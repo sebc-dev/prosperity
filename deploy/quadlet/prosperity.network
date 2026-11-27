@@ -1,0 +1,8 @@
+# Réseau dédié de Prosperity (OPS-01, D-04) : PostgreSQL et le pod `prosperity` (app + cloudflared)
+# s'y résolvent par nom de conteneur (DNS du réseau, `prosperity-postgres`). Il n'est pas interne :
+# `cloudflared` doit sortir vers Cloudflare. Rien n'est publié sur l'hôte par ce fichier ;
+# PostgreSQL n'a jamais de `PublishPort` (T-02-49).
+#
+# Installation : `~/.config/containers/systemd/` (Podman rootless), voir docs/runbooks/deploiement.md.
+[Network]
+NetworkName=prosperity

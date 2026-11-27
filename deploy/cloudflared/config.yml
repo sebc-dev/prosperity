@@ -1,0 +1,20 @@
+# généré par src/web/cloudflared-ingress.ts, ne pas éditer
+credentials-file: /etc/cloudflared/credentials.json
+ingress:
+  - path: ^/mcp$
+    service: http://127.0.0.1:3000
+  - path: ^/\.well-known/(oauth-protected-resource(/mcp)?|oauth-authorization-server|openid-configuration)$
+    service: http://127.0.0.1:3000
+  - path: ^/authorize(/[A-Za-z0-9_-]+)?$
+    service: http://127.0.0.1:3000
+  - path: ^/token(/revocation)?$
+    service: http://127.0.0.1:3000
+  - path: ^/jwks$
+    service: http://127.0.0.1:3000
+  - path: ^/interaction/[A-Za-z0-9_-]+$
+    service: http://127.0.0.1:3000
+  - path: ^/interaction/[A-Za-z0-9_-]+/(passkey/options|passkey/verify|code/check|code/register|consent|abort)$
+    service: http://127.0.0.1:3000
+  - path: ^/assets/(webauthn-browser|interaction)\.js$
+    service: http://127.0.0.1:3000
+  - service: http_status:404

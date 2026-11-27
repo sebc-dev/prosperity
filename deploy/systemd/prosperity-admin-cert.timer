@@ -1,0 +1,16 @@
+# Déclenchement quotidien du renouvellement du certificat de l'hôte d'administration (D-11, Q1c), pour
+# l'unité prosperity-admin-cert.service que Quadlet génère depuis
+# deploy/quadlet/prosperity-admin-cert.container. `lego` ne renouvelle qu'à moins de 30 jours de
+# l'échéance : le passage quotidien est sans effet le reste du temps.
+# À installer dans `~/.config/systemd/user/` puis `systemctl --user enable --now
+# prosperity-admin-cert.timer` ; `Persistent=true` rejoue le passage manqué au prochain démarrage.
+[Unit]
+Description=Renouvellement quotidien du certificat de l'hôte d'administration (D-11)
+
+[Timer]
+OnCalendar=*-*-* 03:30:00
+RandomizedDelaySec=30m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

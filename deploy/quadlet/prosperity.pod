@@ -1,0 +1,25 @@
+# Pod `prosperity` : l'app et `cloudflared` partagent le même espace réseau, donc `127.0.0.1`
+# (OPS-01, D-04). L'app n'écoute pour le public que sur la boucle locale du pod, et seul `cloudflared`
+# la joint (`http://127.0.0.1:3000`). Elle ne publie rien sur l'hôte : `/healthz` écoute sur
+# `127.0.0.1:3001`, sans publication, et la sonde passe par `HealthCmd` ou `podman exec`.
+#
+# Aucun `PublishPort` n'est versionné (D-11) : l'écoute d'administration (8443) est publiée sur
+# l'IP tailnet seulement, par un fichier d'extension créé sur l'hôte, hors dépôt (IP non versionnée) :
+#   ~/.config/containers/systemd/prosperity.pod.d/publish.conf
+#     [Pod]
+#     PublishPort=<IP de tailscale0>:8443:8443
+#     [Service]
+#     ExecStartPre=/bin/sh -c 'until ip -4 addr show tailscale0 | grep -q inet; do sleep 2; done'
+#     TimeoutStartSec=300
+# `ExecStartPre` attend l'interface : une unité utilisateur ne peut pas dépendre de `tailscaled`, qui est
+# une unité système, et la publication échouerait au démarrage de la machine.
+# [ASSUMED] extensions Quadlet (`*.pod.d/`) supportées par la version de Podman de `kfzserver`,
+# vérifiées par l'audit du runbook.
+#
+# `UserNS=keep-id` : l'utilisateur de l'hôte correspond à l'uid 1000 du conteneur (celui de l'image),
+# si bien que le certificat d'admin écrit par `lego` sous l'identité de l'hôte (clé en 0600) est lisible
+# par l'app sans copie ni chmod élargi.
+[Pod]
+PodName=prosperity
+Network=prosperity.network
+UserNS=keep-id:uid=1000,gid=1000

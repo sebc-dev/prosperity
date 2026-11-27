@@ -1,0 +1,54 @@
+# App Prosperity (OPS-01, D-04) : serveur MCP, serveur d'autorisation OAuth, pages de connexion et
+# d'administration. Dans le pod `prosperity`, à côté de `cloudflared` (même `127.0.0.1`) ; image
+# `localhost/prosperity:current` construite sur l'hôte (plan 02-23, runbook). Lecture seule, aucune
+# capacité, pas d'élévation de privilèges (T-02-48).
+#
+# Trois écoutes, toutes dans le pod : public `127.0.0.1:3000` (joint par `cloudflared` seulement),
+# administration `0.0.0.0:8443` en HTTPS (publiée sur l'IP tailnet par l'extension du pod, jamais routée
+# par `cloudflared`, D-11), santé `127.0.0.1:3001` (interne, jamais publiée ni routée).
+#
+# Secrets Podman, hors dépôt (T-02-46) : prosperity-database-url, prosperity-signing-jwks,
+# prosperity-cookie-keys. Fichier d'environnement 0600, hors dépôt : `%h/.config/prosperity/env`
+# (PROSPERITY_PUBLIC_ORIGIN, PROSPERITY_ADMIN_ORIGIN : valeurs propres à l'hôte, jamais versionnées).
+# Secret de bootstrap : volontairement absent de ce fichier. Il s'ajoute par une extension hors dépôt
+# (`prosperity-app.container.d/bootstrap.conf` : `[Container]` puis
+# `Secret=prosperity-bootstrap-secret,type=env,target=PROSPERITY_BOOTSTRAP_SECRET`), supprimée avec
+# le secret une fois le premier admin créé : une unité qui référencerait un secret retiré ne
+# démarrerait plus.
+#
+# Certificat d'admin : le dossier `certificates` de `lego` (prosperity-admin-cert.container) est monté en
+# lecture seule ; l'app le relit sur `SIGHUP` (plan 02-23).
+[Unit]
+Description=App Prosperity : MCP, OAuth et administration (OPS-01, D-04)
+Requires=prosperity-migrate.service
+After=prosperity-migrate.service prosperity-postgres.service
+
+[Container]
+ContainerName=prosperity-app
+Image=localhost/prosperity:current
+Pod=prosperity.pod
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+EnvironmentFile=%h/.config/prosperity/env
+Environment=PROSPERITY_ADMIN_TLS_CERT_FILE=/run/prosperity/tls/admin.crt
+Environment=PROSPERITY_ADMIN_TLS_KEY_FILE=/run/prosperity/tls/admin.key
+Secret=prosperity-database-url,type=env,target=PROSPERITY_DATABASE_URL
+Secret=prosperity-signing-jwks,type=env,target=PROSPERITY_SIGNING_JWKS
+Secret=prosperity-cookie-keys,type=env,target=PROSPERITY_COOKIE_KEYS
+Volume=%h/.local/share/prosperity/lego/certificates:/run/prosperity/tls:ro
+HealthCmd=node -e "fetch('http://127.0.0.1:3001/healthz').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"
+HealthInterval=30s
+HealthTimeout=10s
+HealthRetries=3
+HealthStartPeriod=30s
+# Sans cette consigne, un conteneur « unhealthy » reste en vie : la politique de redémarrage de
+# systemd ne le relève qu'une fois le conteneur arrêté.
+HealthOnFailure=kill
+
+[Service]
+Restart=always
+TimeoutStartSec=300
+
+[Install]
+WantedBy=default.target

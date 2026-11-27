@@ -1,0 +1,34 @@
+# Tunnel `cloudflared` de Prosperity (OPS-01, D-01, D-03, D-04) : dans le pod `prosperity`, il joint
+# l'app par `http://127.0.0.1:3000` et ne route que les règles d'ingress de
+# deploy/cloudflared/config.yml (générées depuis l'allowlist publique, règle finale `404`). Ni
+# l'administration, ni le bootstrap, ni `/healthz` n'y figurent (T-02-50).
+#
+# Hors dépôt (T-02-46) : l'identifiant du tunnel (fichier d'environnement 0600
+# `%h/.config/prosperity/tunnel.env`, ligne `PROSPERITY_TUNNEL_ID=<UUID>`, lu par systemd pour
+# développer `${PROSPERITY_TUNNEL_ID}`), le secret `prosperity-tunnel-credentials` (le `<UUID>.json`
+# de `cloudflared tunnel create`), monté en fichier. La configuration (publique, sans hostname) est
+# copiée de deploy/cloudflared/config.yml vers `%h/.config/prosperity/cloudflared/config.yml`.
+#
+# `cloudflared` tourne sous l'uid 65532 de son image (`nonroot`) : le secret lui appartient.
+[Unit]
+Description=Tunnel cloudflared de Prosperity (OPS-01, D-01, D-03)
+Requires=prosperity-app.service
+After=prosperity-app.service
+
+[Container]
+ContainerName=prosperity-cloudflared
+Image=docker.io/cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
+Pod=prosperity.pod
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+Volume=%h/.config/prosperity/cloudflared/config.yml:/etc/cloudflared/config.yml:ro
+Secret=prosperity-tunnel-credentials,type=mount,target=/etc/cloudflared/credentials.json,uid=65532,gid=65532,mode=0400
+Exec=tunnel --no-autoupdate --config /etc/cloudflared/config.yml run ${PROSPERITY_TUNNEL_ID}
+
+[Service]
+EnvironmentFile=%h/.config/prosperity/tunnel.env
+Restart=always
+
+[Install]
+WantedBy=default.target

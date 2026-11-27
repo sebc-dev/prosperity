@@ -1,0 +1,31 @@
+# Migration de la base de Prosperity (OPS-01, D-04) : unité one-shot jouée avant l'app, avec la même
+# image `localhost/prosperity:current` (plan 02-23) et le rôle de migration `prosperity_migrator`,
+# jamais le rôle applicatif.
+#
+# L'image a pour ENTRYPOINT `node src/main.ts` : `Entrypoint=node` le remplace pour lancer la commande
+# `src/cli/migrate.ts` (sans quoi `Exec=` serait ajouté en arguments de l'app). Elle écrit sur la sortie
+# standard les migrations appliquées (journal : `journalctl --user -u prosperity-migrate`) et sort 0 ou 1.
+#
+# Secret hors dépôt : `prosperity-migrator-database-url` (URL complète du rôle, mot de passe inclus).
+# Mise à jour : `systemctl --user restart prosperity-migrate` rejoue la migration puis redémarre l'app
+# (l'app dépend de cette unité, qui reste « active » une fois la migration réussie).
+[Unit]
+Description=Migration de la base de Prosperity (OPS-01, D-04)
+Requires=prosperity-postgres.service
+After=prosperity-postgres.service
+
+[Container]
+ContainerName=prosperity-migrate
+Image=localhost/prosperity:current
+Network=prosperity.network
+Entrypoint=node
+Exec=src/cli/migrate.ts
+Secret=prosperity-migrator-database-url,type=env,target=PROSPERITY_MIGRATOR_DATABASE_URL
+ReadOnly=true
+NoNewPrivileges=true
+DropCapability=all
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+TimeoutStartSec=300

@@ -1,6 +1,7 @@
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { sql } from 'kysely';
 import type { Kysely } from 'kysely';
+import { DatabaseError } from 'pg';
 import { describe, expect, it } from 'vitest';
 import { z } from 'zod';
 import { HouseholdContextSchema } from '../src/mcp/contracts/household-context.ts';
@@ -187,5 +188,100 @@ describe('actes séparés et refus de la promotion', () => {
       expect(await auditCount(db, 'member.promote')).toBe(0);
       expect(await statusOf(db, memberId)).toEqual(['active']);
     });
+  });
+});
+
+/** SQLSTATE de l'erreur PostgreSQL qui rejette `attempt`, `undefined` si elle réussit. */
+async function sqlStateOf(attempt: Promise<unknown>): Promise<string | undefined> {
+  try {
+    await attempt;
+    return undefined;
+  } catch (error) {
+    return error instanceof DatabaseError ? error.code : 'not-a-database-error';
+  }
+}
+
+/** Base migrée, ouverte sous le rôle applicatif : un foyer et un admin actif (Alice), sans application. */
+async function withDatabase(
+  run: (db: Kysely<unknown>, adminId: string) => Promise<void>,
+  options: { readonly household: boolean } = { household: true },
+): Promise<void> {
+  const { db, drop } = await openAppDatabase();
+  try {
+    if (options.household) {
+      await seedHousehold(db, { name: 'Foyer Dupont' });
+    }
+    const adminId = await seedMember(db, {
+      displayName: 'Alice',
+      email: 'alice@example.test',
+      role: 'admin',
+    });
+    await run(db, adminId);
+  } finally {
+    await drop();
+  }
+}
+
+const REVOKED_AT = '2026-02-01T00:00:00Z';
+
+/** Révocation SQL brute, dans sa propre transaction : l'erreur éventuelle est levée au `COMMIT`. */
+function revokeInTransaction(db: Kysely<unknown>, memberId: string): Promise<unknown> {
+  return db.transaction().execute((trx) =>
+    sql`UPDATE prosperity.members SET status = 'revoked', revoked_at = ${REVOKED_AT}
+      WHERE id = ${memberId}`.execute(trx),
+  );
+}
+
+describe('garde SQL : le foyer ne reste jamais sans admin actif', () => {
+  it('[governance:sql-last-admin] révoquer le seul admin actif échoue au COMMIT (P0001), rien ne change', async () => {
+    await withDatabase(async (db, adminId) => {
+      expect(await sqlStateOf(revokeInTransaction(db, adminId))).toBe('P0001');
+      expect(await statusOf(db, adminId)).toEqual(['active']);
+    });
+  });
+
+  it('[governance:sql-demote] rétrograder le seul admin en membre échoue aussi (P0001)', async () => {
+    await withDatabase(async (db, adminId) => {
+      const demote = db
+        .transaction()
+        .execute((trx) =>
+          sql`UPDATE prosperity.members SET role = 'member' WHERE id = ${adminId}`.execute(trx),
+        );
+      expect(await sqlStateOf(demote)).toBe('P0001');
+    });
+  });
+
+  it('[governance:sql-second-admin] avec un second admin actif, la révocation réussit', async () => {
+    await withDatabase(async (db, adminId) => {
+      await seedMember(db, { displayName: 'Dora', email: 'dora@example.test', role: 'admin' });
+      expect(await sqlStateOf(revokeInTransaction(db, adminId))).toBeUndefined();
+      expect(await statusOf(db, adminId)).toEqual(['revoked']);
+    });
+  });
+
+  it('[governance:sql-deferred] révoquer l’admin puis en promouvoir un autre dans une même transaction réussit : la garde est jugée au COMMIT', async () => {
+    await withDatabase(async (db, adminId) => {
+      const bruno = await seedMember(db, {
+        displayName: 'Bruno',
+        email: 'bruno@example.test',
+        role: 'member',
+      });
+      const swap = db.transaction().execute(async (trx) => {
+        await sql`UPDATE prosperity.members SET status = 'revoked', revoked_at = ${REVOKED_AT}
+          WHERE id = ${adminId}`.execute(trx);
+        await sql`UPDATE prosperity.members SET role = 'admin' WHERE id = ${bruno}`.execute(trx);
+      });
+      expect(await sqlStateOf(swap)).toBeUndefined();
+      expect(await statusOf(db, adminId)).toEqual(['revoked']);
+    });
+  });
+
+  it('[governance:sql-no-household] sans foyer, la garde ne s’applique pas', async () => {
+    await withDatabase(
+      async (db, adminId) => {
+        expect(await sqlStateOf(revokeInTransaction(db, adminId))).toBeUndefined();
+      },
+      { household: false },
+    );
   });
 });

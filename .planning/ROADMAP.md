@@ -86,7 +86,7 @@ Plans:
   3. Un diagnostic lancé depuis Internet confirme les exigences claude.ai : `401` avec `resource_metadata` sur `POST /mcp` sans jeton ; Streamable HTTP sans état de session ; PRM et AS conformes ; A record IPv4 public ; aucune redirection inter-hôtes ; endpoints d'auth sous 10 s ; DCR refusé et tout client hors claude.ai/claude.com refusé ; seules les routes MCP, OAuth et `.well-known` publiques. Une sonde externe alerte quand le connecteur devient injoignable.
   4. Un admin révoque un membre ou en promeut un autre admin (acte séparé et audité). Le jeton du membre révoqué est rejeté dès l'appel suivant, et un jeton dont l'audience ne correspond pas à l'URL canonique est refusé. Le snapshot versionné de `tools/list`, relu par un humain, ne contient aucun argument d'identifiant de membre.
   5. Spike MCP Apps : une MCP App minimale servie par le connecteur s'affiche dans claude.ai pour les deux membres, et un outil `visibility: ["app"]` y est appelable sans apparaître dans la liste vue par le modèle. Si l'essai échoue, l'échec est constaté et le repli (page d'approbation hors bande) est consigné comme décision avant la phase 5.
-**Plans**: 21/27 plans executed
+**Plans**: 23/27 plans executed
 **UI hint**: yes
 
 Plans:
@@ -103,7 +103,7 @@ Plans:
 
 **Wave 4** *(blocked on Wave 3 completion)*
 - [x] 02-06-PLAN.md — Contrat D-16 complet : vue pure du domaine, filtrage par principal sur quatre membres, propriété fast-check (vague 4)
-- [ ] 02-07-PLAN.md — Contrat figé UI-09 : snapshot de `tools/list` comparé octet pour octet, aucun argument d'identité, relecture humaine puis `test/contract/**` protégé (vague 4)
+- [x] 02-07-PLAN.md — Contrat figé UI-09 : snapshot de `tools/list` comparé octet pour octet, aucun argument d'identité, relecture humaine puis `test/contract/**` protégé (vague 4)
 - [x] 02-08-PLAN.md — Spike MCP Apps côté serveur : ressource `ui://`, outils `spike_*` derrière drapeau à deux bras (`ui.domain` calculé/absent), UI bundlée sans CDN (vague 4)
 - [x] 02-09-PLAN.md — Bootstrap du premier admin au niveau application : secret à usage unique, transaction auditée, audit en ajout seul (migration 0004) (vague 4)
 
@@ -137,7 +137,7 @@ Plans:
 - [x] 02-22-PLAN.md — Rattachement dans le flux OAuth, réactivation par l'admin, commande de secours du serveur (vague 12)
 
 **Wave 13** *(blocked on Wave 12 completion)*
-- [ ] 02-23-PLAN.md — Image de l'app, migrations, santé interne, TLS d'admin rechargeable ; `Containerfile` appliqué par l'humain (vague 13)
+- [x] 02-23-PLAN.md — Image de l'app, migrations, santé interne, TLS d'admin rechargeable ; `Containerfile` appliqué par l'humain (vague 13)
 
 **Wave 14** *(blocked on Wave 13 completion)*
 - [ ] 02-24-PLAN.md — Unités Quadlet, ingress `cloudflared` généré, certificat d'admin, runbook et ADR 0001 ; patch `deploy/**` appliqué par l'humain (vague 14)
@@ -265,7 +265,7 @@ Phases execute in numeric order: 1 → 2 → 3 → 4 → 5 → 6 → 7 → 8 →
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Socle et quality gate | 15/15 | Complete    | 2026-11-25 |
-| 2. Connecteur Claude et identité du foyer | 21/27 | In Progress | - |
+| 2. Connecteur Claude et identité du foyer | 23/27 | In Progress | - |
 | 3. Comptes cloisonnés et catégories | 0/TBD | Not started | - |
 | 4. Saisie conversationnelle et soldes | 0/TBD | Not started | - |
 | 5. Politique d'écriture et confirmation hors modèle | 0/TBD | Not started | - |

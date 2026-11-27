@@ -13,7 +13,8 @@ import {
 import { hexHash } from '../../../../test/support/invitation-harness.ts';
 import { issueReattachmentLink, revokeReattachmentLink } from './reattachment.ts';
 
-const CODE_FORMAT = /^ATT(-[0-9A-HJKMNP-TV-Z]{4}){4}$/u;
+const CODE_FORMAT =
+  /^ATT-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}-[0-9A-HJKMNP-TV-Z]{4}$/u;
 
 describe('issueReattachmentLink : émission', () => {
   it('émet un lien de nouvel appareil de 24 h par défaut, haché, avec son audit', async () => {

@@ -32,7 +32,7 @@ export const PUBLIC_ROUTES: readonly PublicRoute[] = [
   { methods: ['GET'], pattern: `^/interaction/${UID}$` },
   {
     methods: ['POST'],
-    pattern: `^/interaction/${UID}/(passkey/options|passkey/verify|consent|abort)$`,
+    pattern: `^/interaction/${UID}/(passkey/options|passkey/verify|code/check|code/register|consent|abort)$`,
   },
   { methods: ['GET'], pattern: '^/assets/(webauthn-browser|interaction)\\.js$' },
 ];

@@ -2,12 +2,18 @@ import express from 'express';
 import type { NextFunction, Request, RequestHandler, Response, Router } from 'express';
 import type Provider from 'oidc-provider';
 import { z } from 'zod';
-import { finishPasskeyLogin, startPasskeyLogin } from '../modules/identity/public.ts';
-import type { PasskeyLoginDeps } from '../modules/identity/public.ts';
+import {
+  checkCode,
+  finishPasskeyLogin,
+  redeemInvitation,
+  startPasskeyLogin,
+} from '../modules/identity/public.ts';
+import type { InvitationDeps, PasskeyLoginDeps } from '../modules/identity/public.ts';
 import { parseAssertion } from './assertion-body.ts';
 import type { SafeHtml } from './html.ts';
 import { renderConsentPage } from './pages/consent-page.ts';
 import { renderLoginPage } from './pages/login-page.ts';
+import { parseRegistration } from './registration-body.ts';
 
 const MAX_BODY = '16kb';
 
@@ -19,7 +25,15 @@ export interface InteractionDeps {
   /** Origine publique : la seule origine acceptée sur les POST et attendue dans l'assertion. */
   readonly publicOrigin: string;
   readonly passkeyLogin: PasskeyLoginDeps;
+  /** Services d'invitation : contrôle du code puis consommation à l'enrôlement (D-07). */
+  readonly invitations: InvitationDeps;
 }
+
+/** Taille maximale d'un code saisi : bien au-dessus d'un `INV-XXXX-XXXX-XXXX-XXXX`, bien en dessous d'un abus. */
+const MAX_CODE_LENGTH = 64;
+
+/** Le code saisi : une chaîne bornée, ou rien. */
+const CodeBody = z.object({ code: z.string().min(1).max(MAX_CODE_LENGTH) });
 
 const MissingScopes = z.object({
   missingOIDCScope: z.array(z.string()).optional(),
@@ -107,6 +121,22 @@ async function passkeyOptions(deps: InteractionDeps, req: Request, res: Response
   res.json(await startPasskeyLogin(deps.passkeyLogin));
 }
 
+/** Clôt le login de l'interaction sans session persistante (`remember: false`, D-15) et rend `{ redirectTo }`. */
+async function completeLogin(
+  deps: InteractionDeps,
+  req: Request,
+  res: Response,
+  accountId: string,
+): Promise<void> {
+  const redirectTo = await deps.provider.interactionResult(
+    req,
+    res,
+    { login: { accountId, remember: false } },
+    { mergeWithLastSubmission: true },
+  );
+  res.json({ redirectTo });
+}
+
 /**
  * Vérifie l'assertion puis clôt le login sans session persistante (`remember: false`, D-15). Le
  * refus est volontairement grossier : aucune raison n'est renvoyée au navigateur.
@@ -123,13 +153,59 @@ async function passkeyVerify(deps: InteractionDeps, req: Request, res: Response)
     refuse(res, 401, 'authentication_failed');
     return;
   }
-  const redirectTo = await deps.provider.interactionResult(
-    req,
-    res,
-    { login: { accountId: outcome.value.memberId, remember: false } },
-    { mergeWithLastSubmission: true },
-  );
-  res.json({ redirectTo });
+  await completeLogin(deps, req, res, outcome.value.memberId);
+}
+
+/**
+ * Refus unique d'un code inutilisable : même statut, même corps, quelle que soit la cause (inconnu,
+ * mal formé, expiré, révoqué, consommé) ; la cause n'est jamais ni renvoyée ni journalisée (T-02-37).
+ */
+function refuseInvitation(res: Response): void {
+  refuse(res, 400, 'invitation_unusable');
+}
+
+/**
+ * Contrôle un code d'invitation sans le consommer et rend les options d'enrôlement de la passkey.
+ * Le code n'est ni journalisé ni conservé : seul son condensat entre dans le défi émis.
+ */
+async function codeCheck(deps: InteractionDeps, req: Request, res: Response): Promise<void> {
+  const interaction = await interactionFor(deps, req, res);
+  const body = CodeBody.safeParse(req.body);
+  if (interaction?.prompt.name !== 'login' || !body.success) {
+    refuse(res, 400, 'invalid_request');
+    return;
+  }
+  const checked = await checkCode(deps.invitations, body.data.code);
+  if (!checked.ok) {
+    refuseInvitation(res);
+    return;
+  }
+  res.json(checked.value);
+}
+
+/**
+ * Vérifie l'enrôlement, consomme l'invitation et crée le membre en une transaction, puis clôt le
+ * login du nouveau membre (`remember: false`, D-15). Un défi périmé, une invitation devenue
+ * inutilisable et un code concurrent déjà consommé rendent le refus unique ; un enrôlement refusé par
+ * le navigateur ou l'authentificateur laisse l'invitation intacte.
+ */
+async function codeRegister(deps: InteractionDeps, req: Request, res: Response): Promise<void> {
+  const interaction = await interactionFor(deps, req, res);
+  const registration = parseRegistration(req.body);
+  if (interaction?.prompt.name !== 'login' || registration === undefined) {
+    refuse(res, 400, 'invalid_request');
+    return;
+  }
+  const outcome = await redeemInvitation(deps.invitations, registration, deps.publicOrigin);
+  if (!outcome.ok) {
+    if (outcome.error === 'verification-failed') {
+      refuse(res, 400, 'registration_failed');
+    } else {
+      refuseInvitation(res);
+    }
+    return;
+  }
+  await completeLogin(deps, req, res, outcome.value.memberId);
 }
 
 /** Grant du consentement : tout ce que le prompt signale comme manquant est accordé, rien d'autre. */
@@ -190,7 +266,8 @@ async function abort(deps: InteractionDeps, req: Request, res: Response): Promis
 
 /**
  * Routes `/interaction/:uid…` (à monter sous `/interaction`) : page de login ou de consentement
- * selon le prompt, options et vérification de la passkey, consentement, refus. Les réponses des POST
+ * selon le prompt, options et vérification de la passkey, entrée par invitation (contrôle du code puis
+ * enrôlement), consentement, refus. Les réponses des POST
  * sont du JSON `{ redirectTo }` : la page navigue elle-même, un `<form>` suivrait une redirection
  * vers claude.ai que la CSP `form-action 'self'` bloque. Le corps JSON n'est lu que sur ces routes.
  */
@@ -201,6 +278,8 @@ export function createInteractionRoutes(deps: InteractionDeps): Router {
   router.get('/:uid', (req, res) => showInteraction(deps, req, res));
   router.post('/:uid/passkey/options', guard, post, (req, res) => passkeyOptions(deps, req, res));
   router.post('/:uid/passkey/verify', guard, post, (req, res) => passkeyVerify(deps, req, res));
+  router.post('/:uid/code/check', guard, post, (req, res) => codeCheck(deps, req, res));
+  router.post('/:uid/code/register', guard, post, (req, res) => codeRegister(deps, req, res));
   router.post('/:uid/consent', guard, post, (req, res) => consent(deps, req, res));
   router.post('/:uid/abort', guard, post, (req, res) => abort(deps, req, res));
   return router;

@@ -1,4 +1,4 @@
-// Script navigateur des pages d'autorisation (login par passkey, consentement).
+// Script navigateur des pages d'autorisation (login par passkey, entrée par invitation, consentement).
 // Servi tel quel par /assets/interaction.js, sous la CSP `script-src 'self'` : pas de module, pas de CDN.
 // `SimpleWebAuthnBrowser` vient de /assets/webauthn-browser.js, chargé juste avant.
 (function () {
@@ -66,8 +66,42 @@
       .then(follow);
   }
 
+  // Entrée par invitation : le code est contrôlé sans être consommé (options d'enrôlement), la passkey
+  // est créée, puis l'enrôlement consomme le code et ouvre la session du nouveau membre.
+  function redeemInvitation() {
+    var field = document.getElementById('invitation-code');
+    var code = field && 'value' in field ? String(field.value).trim() : '';
+    if (code === '') {
+      return Promise.reject(new Error('saisissez le code reçu'));
+    }
+    return postJson('/code/check', { code: code })
+      .then(function (optionsJSON) {
+        return SimpleWebAuthnBrowser.startRegistration({ optionsJSON: optionsJSON });
+      })
+      .then(function (registration) {
+        return postJson('/code/register', registration);
+      })
+      .then(follow);
+  }
+
+  function showInvitation() {
+    var panel = document.getElementById('invitation');
+    if (panel) {
+      panel.hidden = false;
+    }
+    var field = document.getElementById('invitation-code');
+    if (field) {
+      field.focus();
+    }
+    return Promise.resolve().then(function () {
+      setBusy(false);
+    });
+  }
+
   var actions = {
     'passkey-login': loginWithPasskey,
+    'invitation-show': showInvitation,
+    'invitation-redeem': redeemInvitation,
     'consent-accept': function () {
       return postJson('/consent', {}).then(follow);
     },
@@ -91,7 +125,9 @@
       showError(
         error && error.name === 'NotAllowedError'
           ? 'Connexion annulée ou refusée par votre appareil.'
-          : 'Échec : ' + (error && error.message ? error.message : 'erreur inconnue'),
+          : error && error.message === 'invitation_unusable'
+            ? 'Ce code est inutilisable : demandez une nouvelle invitation à votre administrateur.'
+            : 'Échec : ' + (error && error.message ? error.message : 'erreur inconnue'),
       );
     });
   });

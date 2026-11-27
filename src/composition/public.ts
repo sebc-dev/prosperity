@@ -10,6 +10,8 @@ import {
   createChallengeStore,
   createGrantIndex,
   createIdentityServices,
+  createIdentityUnitOfWork,
+  createInvitationStore,
   createMemberDirectory,
   createOidcAdapterFactory,
   createPasskeyStore,
@@ -79,7 +81,8 @@ function composeProvider(deps: {
 /**
  * Composition de l'application publique : services d'identité sur l'annuaire en base, vérifieur de
  * jetons (qui relit le membre à chaque requête), son gate, le transport MCP, le serveur
- * d'autorisation (adapter Postgres, cérémonie passkey de l'identité), puis l'application.
+ * d'autorisation (adapter Postgres, cérémonie passkey de l'identité), les services d'invitation de
+ * l'entrée par code (D-07), puis l'application.
  */
 export function composePublicApp(deps: {
   readonly config: Config;
@@ -96,6 +99,8 @@ export function composePublicApp(deps: {
   const { config, db, clock, logger } = deps;
   const directory = createMemberDirectory(db);
   const identity = createIdentityServices({ directory });
+  const ceremonies = createSimpleWebAuthnCeremonies({ rpId: config.rpId, rpName: RP_NAME });
+  const challenges = createChallengeStore(db);
   const provider = composeProvider({
     config,
     db,
@@ -120,10 +125,18 @@ export function composePublicApp(deps: {
       provider,
       publicOrigin: config.publicOrigin,
       passkeyLogin: {
-        ceremonies: createSimpleWebAuthnCeremonies({ rpId: config.rpId, rpName: RP_NAME }),
-        challenges: createChallengeStore(db),
+        ceremonies,
+        challenges,
         passkeys: createPasskeyStore(db),
         directory,
+        clock,
+      },
+      invitations: {
+        ceremonies,
+        challenges,
+        directory,
+        invitations: createInvitationStore(db),
+        unitOfWork: createIdentityUnitOfWork(db),
         clock,
       },
     }),

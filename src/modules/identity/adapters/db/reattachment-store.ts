@@ -102,9 +102,9 @@ function transitions(tables: Tables): Pick<ReattachmentStore, 'revoke' | 'consum
       const row = await tables
         .updateTable('prosperity.reattachment_links')
         .set({ revoked_at: now.toString() })
-        .where('id', '=', id)
-        .where('consumed_at', 'is', null)
-        .where('revoked_at', 'is', null)
+        .where((eb) =>
+          eb.and([eb('id', '=', id), eb('consumed_at', 'is', null), eb('revoked_at', 'is', null)]),
+        )
         .returning('id')
         .executeTakeFirst();
       return row !== undefined;

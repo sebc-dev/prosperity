@@ -287,15 +287,15 @@ export async function redeemReattachmentLink(
 ): Promise<Result<{ readonly memberId: string }, RedeemReattachmentError>> {
   const now = deps.clock.now();
   const enrolled = await verifyEnrolment(deps, {
-    response,
-    expectedOrigin,
     now,
     parseContext: redeemContextOf,
+    expectedOrigin,
+    response,
   });
   if (!enrolled.ok) {
-    return enrolled;
+    return { ok: false, error: enrolled.error };
   }
-  const { context, verification } = enrolled.value;
+  const { verification, context } = enrolled.value;
   const { memberId, codeHash, purpose } = context;
   const consumed = await deps.unitOfWork.transact(async (tx) => {
     const member = await tx.reattachments.lockMember(memberId);

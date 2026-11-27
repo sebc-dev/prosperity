@@ -13,11 +13,14 @@ import {
   createIdentityUnitOfWork,
   createInvitationStore,
   createMemberDirectory,
+  createMemberPasskeys,
   createOidcAdapterFactory,
   createPasskeyStore,
+  createReattachmentStore,
+  createReattachmentUnitOfWork,
   createSimpleWebAuthnCeremonies,
 } from '../modules/identity/public.ts';
-import type { IdentityServices } from '../modules/identity/public.ts';
+import type { IdentityServices, ReattachmentDeps } from '../modules/identity/public.ts';
 import { createProvider } from '../oauth/provider.ts';
 import type { ProviderDeps } from '../oauth/provider.ts';
 import type { Clock } from '../shared/clock.ts';
@@ -78,11 +81,31 @@ function composeProvider(deps: {
   });
 }
 
+/** Services de rattachement : nouvel appareil et réactivation (D-08, D-12), sur la base et l'horloge communes. */
+function reattachmentDeps(base: {
+  readonly ceremonies: ReattachmentDeps['ceremonies'];
+  readonly challenges: ReattachmentDeps['challenges'];
+  readonly directory: ReattachmentDeps['directory'];
+  readonly db: Kysely<unknown>;
+  readonly clock: Clock;
+}): ReattachmentDeps {
+  const { ceremonies, challenges, directory, db, clock } = base;
+  return {
+    ceremonies,
+    challenges,
+    directory,
+    passkeys: createMemberPasskeys(db),
+    reattachments: createReattachmentStore(db),
+    unitOfWork: createReattachmentUnitOfWork(db),
+    clock,
+  };
+}
+
 /**
  * Composition de l'application publique : services d'identité sur l'annuaire en base, vérifieur de
  * jetons (qui relit le membre à chaque requête), son gate, le transport MCP, le serveur
  * d'autorisation (adapter Postgres, cérémonie passkey de l'identité), les services d'invitation de
- * l'entrée par code (D-07), puis l'application.
+ * l'entrée par code (D-07) et du rattachement (D-08, D-12), puis l'application.
  */
 export function composePublicApp(deps: {
   readonly config: Config;
@@ -139,6 +162,7 @@ export function composePublicApp(deps: {
         unitOfWork: createIdentityUnitOfWork(db),
         clock,
       },
+      reattachments: reattachmentDeps({ ceremonies, challenges, directory, db, clock }),
     }),
     oauth: provider.callback(),
     logger,

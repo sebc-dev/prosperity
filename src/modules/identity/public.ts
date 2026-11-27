@@ -62,6 +62,7 @@ export { createReattachmentStore } from './adapters/db/reattachment-store.ts';
 export { createReattachmentUnitOfWork } from './adapters/db/unit-of-work.ts';
 export type {
   CheckReattachmentError,
+  IssueLinkError,
   ReattachmentDeps,
   RedeemReattachmentError,
 } from './application/reattachment.ts';
@@ -71,3 +72,5 @@ export {
   redeemReattachmentLink,
   revokeReattachmentLink,
 } from './application/reattachment.ts';
+export { parseCode } from './domain/codes.ts';
+export { redeemCodeEnrolment } from './application/code-redeem.ts';

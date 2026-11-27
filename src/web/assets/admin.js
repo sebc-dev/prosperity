@@ -1,4 +1,4 @@
-// Script navigateur des pages d'admin (bootstrap du premier admin, connexion, déconnexion, invitations, révocation et promotion de membres).
+// Script navigateur des pages d'admin (bootstrap du premier admin, connexion, déconnexion, invitations, révocation, promotion, rattachement et réactivation de membres).
 // Servi tel quel par /assets/admin.js, sous la CSP `script-src 'self'` : pas de module, pas de CDN.
 // `SimpleWebAuthnBrowser` vient de /assets/webauthn-browser.js, chargé juste avant.
 (function () {
@@ -21,6 +21,9 @@
     last_admin: 'Impossible : ce membre est le dernier administrateur actif du foyer.',
     already_admin: 'Ce membre est déjà administrateur.',
     target_revoked: 'Ce membre est révoqué : il ne peut pas être promu.',
+    invalid_duration: 'La durée du lien doit être comprise entre 1 et 168 heures.',
+    member_revoked: 'Ce membre est révoqué : utilisez « Réactiver ».',
+    member_active: 'Ce membre est actif : aucune réactivation n’est nécessaire.',
   };
 
   // La boîte d'erreur est relue à chaque appel : la page est remplacée après une création.
@@ -207,6 +210,36 @@
       });
   }
 
+  // Lien de rattachement (nouvel appareil d'un membre actif) : step-up lié à l'acte, au membre et à la
+  // durée ; la réponse est la page qui porte le code, affiché une seule fois.
+  function issueLink(button) {
+    var id = button.getAttribute('data-id') || '';
+    var hours = valueOf('link-hours').trim();
+    return stepUp('reattachment.issue', { memberId: id, hours: hours })
+      .then(function (assertion) {
+        return post(
+          '/members/' + encodeURIComponent(id) + '/reattachment-link',
+          { hours: hours, assertion: assertion },
+          'text',
+        );
+      })
+      .then(showPage);
+  }
+
+  // Réactivation d'un membre révoqué : un lien à usage unique, affiché une seule fois.
+  function reactivateMember(button) {
+    var id = button.getAttribute('data-id') || '';
+    return stepUp('member.reactivate', { memberId: id })
+      .then(function (assertion) {
+        return post(
+          '/members/' + encodeURIComponent(id) + '/reactivate',
+          { assertion: assertion },
+          'text',
+        );
+      })
+      .then(showPage);
+  }
+
   var actions = {
     bootstrap: bootstrap,
     login: login,
@@ -215,6 +248,8 @@
     'revoke-invitation': revokeInvitation,
     'revoke-member': revokeMember,
     'promote-member': promoteMember,
+    'issue-link': issueLink,
+    'reactivate-member': reactivateMember,
   };
 
   document.addEventListener('click', function (event) {

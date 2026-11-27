@@ -5,6 +5,8 @@ import {
   ConfigError,
   loadConfig,
   loadConfigFromProcess,
+  loadMigrateConfig,
+  loadMigrateConfigFromProcess,
   loadRescueConfig,
   loadRescueConfigFromProcess,
 } from './index.ts';
@@ -240,5 +242,37 @@ describe('configuration de la commande de secours', () => {
 
   it('lit l environnement du processus', () => {
     expect(() => loadRescueConfigFromProcess()).toThrow(/PROSPERITY_DATABASE_URL/);
+  });
+});
+
+describe('configuration de la commande de migration', () => {
+  const MIGRATOR_URL = 'postgres://prosperity_migrator:test@127.0.0.1:5432/prosperity_test';
+
+  it('ne lit que l URL du rôle de migration', () => {
+    expect(loadMigrateConfig({ PROSPERITY_MIGRATOR_DATABASE_URL: MIGRATOR_URL })).toEqual({
+      migratorDatabaseUrl: MIGRATOR_URL,
+    });
+  });
+
+  it('ignore l URL du rôle applicatif et les autres variables, valides ou non', () => {
+    const config = loadMigrateConfig({
+      PROSPERITY_MIGRATOR_DATABASE_URL: MIGRATOR_URL,
+      PROSPERITY_DATABASE_URL: 'postgres://prosperity_app:test@127.0.0.1:5432/prosperity_test',
+      PROSPERITY_SIGNING_JWKS: 'illisible',
+    });
+    expect(config.migratorDatabaseUrl).toBe(MIGRATOR_URL);
+  });
+
+  it('refuse l URL absente ou vide en la nommant, sans prendre l URL applicative pour repli', () => {
+    const app = { PROSPERITY_DATABASE_URL: 'postgres://prosperity_app:test@127.0.0.1/x' };
+    expect(() => loadMigrateConfig(app)).toThrow(ConfigError);
+    expect(() => loadMigrateConfig(app)).toThrow(/PROSPERITY_MIGRATOR_DATABASE_URL/);
+    expect(() => loadMigrateConfig({ PROSPERITY_MIGRATOR_DATABASE_URL: '' })).toThrow(
+      /PROSPERITY_MIGRATOR_DATABASE_URL/,
+    );
+  });
+
+  it('lit l environnement du processus', () => {
+    expect(() => loadMigrateConfigFromProcess()).toThrow(/PROSPERITY_MIGRATOR_DATABASE_URL/);
   });
 });

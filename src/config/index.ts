@@ -269,3 +269,28 @@ export function loadRescueConfig(env: Env): RescueConfig {
 export function loadRescueConfigFromProcess(): RescueConfig {
   return loadRescueConfig(process.env);
 }
+
+/** Ce que lit la commande de migration : l'URL du rôle de migration, rien d'autre. */
+export interface MigrateConfig {
+  readonly migratorDatabaseUrl: string;
+}
+
+/**
+ * Configuration minimale de la commande de migration (D-04) : `PROSPERITY_MIGRATOR_DATABASE_URL`
+ * seulement, l'URL du rôle de migration (jamais celle du rôle applicatif). Aucun secret de signature,
+ * de cookies ni d'admin n'est exigé ni lu. Lève `ConfigError` (message sans valeur).
+ */
+export function loadMigrateConfig(env: Env): MigrateConfig {
+  const raw = createEnv({
+    server: { PROSPERITY_MIGRATOR_DATABASE_URL: z.string().min(1) },
+    runtimeEnv: env,
+    emptyStringAsUndefined: true,
+    onValidationError: failValidation,
+  });
+  return { migratorDatabaseUrl: raw.PROSPERITY_MIGRATOR_DATABASE_URL };
+}
+
+/** Point d'entrée de la commande de migration : lecture de `process.env` limitée à sa variable. */
+export function loadMigrateConfigFromProcess(): MigrateConfig {
+  return loadMigrateConfig(process.env);
+}

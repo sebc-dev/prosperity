@@ -1,5 +1,6 @@
 import type { ColumnType, Generated } from 'kysely';
 import type { MemberStatus, Role } from '../../domain/member.ts';
+import type { LinkOrigin, LinkPurpose } from '../../domain/reattachment.ts';
 
 /** `timestamptz` : lu en `Date` par `pg`, écrit en ISO (les instants viennent du `Clock`). */
 type Instant = ColumnType<Date, string, string>;
@@ -108,6 +109,20 @@ interface AdminStepupsTable {
   consumed_at: NullableInstant;
 }
 
+interface ReattachmentLinksTable {
+  id: Generated<string>;
+  code_hash: ColumnType<Uint8Array, Uint8Array, Uint8Array>;
+  member_id: string;
+  /** `null` pour la commande de secours (CHECK SQL : `issued_via = 'cli'` ssi pas d'émetteur). */
+  issued_by: string | null;
+  issued_via: LinkOrigin;
+  purpose: LinkPurpose;
+  created_at: Instant;
+  expires_at: Instant;
+  revoked_at: NullableInstant;
+  consumed_at: NullableInstant;
+}
+
 interface IdentityTableMap {
   'prosperity.household': HouseholdTable;
   'prosperity.members': MembersTable;
@@ -118,6 +133,7 @@ interface IdentityTableMap {
   'prosperity.admin_sessions': AdminSessionsTable;
   'prosperity.invitations': InvitationsTable;
   'prosperity.admin_stepups': AdminStepupsTable;
+  'prosperity.reattachment_links': ReattachmentLinksTable;
 }
 
 /**
@@ -196,6 +212,18 @@ export const IDENTITY_COLUMNS = {
     'consumed_by',
   ],
   admin_stepups: ['id', 'nonce', 'member_id', 'action', 'params_hash', 'expires_at', 'consumed_at'],
+  reattachment_links: [
+    'id',
+    'code_hash',
+    'member_id',
+    'issued_by',
+    'issued_via',
+    'purpose',
+    'created_at',
+    'expires_at',
+    'revoked_at',
+    'consumed_at',
+  ],
 } as const satisfies {
   readonly [Name in IdentityTableName]: readonly (keyof IdentityTables[`prosperity.${Name}`])[];
 };

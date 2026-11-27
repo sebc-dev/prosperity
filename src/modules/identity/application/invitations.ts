@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type {
   PublicKeyCredentialCreationOptionsJSON,
   RegistrationResponseJSON,
@@ -13,6 +13,7 @@ import type { InvitationState } from '../domain/invitation.ts';
 import type { Principal } from '../domain/member.ts';
 import { challengeExpiry } from '../domain/passkey.ts';
 import { consumeAnnouncedChallenge } from './challenge.ts';
+import { hashCode, hashFromHex } from './code-hash.ts';
 import { newPasskey } from './enrolment.ts';
 import type {
   ChallengeContext,
@@ -58,10 +59,6 @@ export interface InvitationSummary {
   readonly createdAt: Temporal.Instant;
   readonly expiresAt: Temporal.Instant;
   readonly state: InvitationState;
-}
-
-function hashCode(canonical: string): CodeHash {
-  return new Uint8Array(createHash('sha256').update(canonical, 'utf8').digest());
 }
 
 async function isActiveAdmin(deps: InvitationDeps, actor: Principal): Promise<boolean> {
@@ -177,17 +174,13 @@ interface RedeemContext {
   readonly codeHash: CodeHash;
 }
 
-const HASH_HEX = /^[0-9a-f]{64}$/u;
-
 function redeemContextOf(context: ChallengeContext): RedeemContext | undefined {
-  const { flow, memberId, codeHash } = context;
-  if (flow !== 'invitation' || typeof memberId !== 'string') {
+  const { flow, memberId } = context;
+  const codeHash = hashFromHex(context['codeHash']);
+  if (flow !== 'invitation' || typeof memberId !== 'string' || codeHash === undefined) {
     return undefined;
   }
-  if (typeof codeHash !== 'string' || !HASH_HEX.test(codeHash)) {
-    return undefined;
-  }
-  return { memberId, codeHash: new Uint8Array(Buffer.from(codeHash, 'hex')) };
+  return { memberId, codeHash };
 }
 
 /**

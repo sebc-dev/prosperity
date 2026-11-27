@@ -6,6 +6,7 @@ import type {
 } from '@simplewebauthn/server';
 import type { GovernedMember } from '../domain/governance.ts';
 import type { MemberStatus, Role } from '../domain/member.ts';
+import type { LinkOrigin, LinkPurpose } from '../domain/reattachment.ts';
 
 /** Membre actif tel que relu en base. */
 export interface MemberRecord {
@@ -358,4 +359,71 @@ export interface GovernanceTransaction {
 /** Unité de travail de gouvernance : validée ou annulée d'un bloc, audit compris. */
 export interface GovernanceUnitOfWork {
   transact<T>(work: (tx: GovernanceTransaction) => Promise<T>): Promise<T>;
+}
+
+/** Lien de rattachement tel que relu en base : jamais le code, jamais son condensat. */
+export interface ReattachmentRecord {
+  readonly id: string;
+  readonly memberId: string;
+  /** `undefined` pour un lien émis par la commande de secours. */
+  readonly issuedBy: string | undefined;
+  readonly issuedVia: LinkOrigin;
+  readonly purpose: LinkPurpose;
+  readonly createdAt: Temporal.Instant;
+  readonly expiresAt: Temporal.Instant;
+  readonly revokedAt: Temporal.Instant | undefined;
+  readonly consumedAt: Temporal.Instant | undefined;
+}
+
+/** Membre visé par un lien, quel que soit son statut (un membre révoqué est réactivable). */
+export interface ReattachmentMember {
+  readonly id: string;
+  readonly displayName: string;
+  readonly email: string;
+  readonly status: MemberStatus;
+}
+
+/** Liens de rattachement en base (D-08, D-12). */
+export interface ReattachmentStore {
+  /** `undefined` pour un membre inconnu ou dont l'identifiant n'est pas un UUID. */
+  findMember(memberId: string): Promise<ReattachmentMember | undefined>;
+  /** Comme `findMember`, avec un verrou de ligne tenu jusqu'à la fin de la transaction. */
+  lockMember(memberId: string): Promise<ReattachmentMember | undefined>;
+  create(link: {
+    readonly codeHash: CodeHash;
+    readonly memberId: string;
+    readonly issuedBy: string | undefined;
+    readonly issuedVia: LinkOrigin;
+    readonly purpose: LinkPurpose;
+    readonly createdAt: Temporal.Instant;
+    readonly expiresAt: Temporal.Instant;
+  }): Promise<{ readonly id: string }>;
+  findById(id: string): Promise<ReattachmentRecord | undefined>;
+  findByCodeHash(codeHash: CodeHash): Promise<ReattachmentRecord | undefined>;
+  /** `false` si le lien est inconnu, déjà révoqué ou déjà consommé (atomique). */
+  revoke(id: string, now: Temporal.Instant): Promise<boolean>;
+  /**
+   * Consomme le lien de ce membre de façon atomique : un seul appelant le reçoit. `undefined` si le
+   * code est inconnu, pour un autre membre, expiré à `now`, révoqué ou déjà consommé, sans distinguer
+   * ces causes.
+   */
+  consume(
+    codeHash: CodeHash,
+    memberId: string,
+    now: Temporal.Instant,
+  ): Promise<{ readonly id: string; readonly purpose: LinkPurpose } | undefined>;
+  /** Remet un membre révoqué `active` (`revoked_at` effacé) ; ses passkeys ne sont pas touchées. */
+  reactivate(memberId: string): Promise<void>;
+}
+
+/** Écritures d'une consommation de lien : le lien, la passkey et l'audit partagent la transaction. */
+export interface ReattachmentTransaction {
+  readonly reattachments: ReattachmentStore;
+  addPasskey(passkey: NewPasskey): Promise<void>;
+  readonly audit: AuditStore;
+}
+
+/** Unité de travail du rattachement : validée ou annulée d'un bloc, audit compris. */
+export interface ReattachmentUnitOfWork {
+  transact<T>(work: (tx: ReattachmentTransaction) => Promise<T>): Promise<T>;
 }

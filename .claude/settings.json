@@ -58,6 +58,7 @@
       "Edit(/test/global-setup.ts)",
       "Edit(/test/db.ts)",
       "Edit(/test/meta.int.test.ts)",
+      "Edit(/test/contract/**)",
       "Edit(/quality/**)",
       "Edit(/sonar-project.properties)",
       "Edit(/semgrep/**)",

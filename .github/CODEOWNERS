@@ -63,6 +63,7 @@ test/setup/** @sebc-dev
 test/global-setup.ts @sebc-dev
 test/db.ts @sebc-dev
 test/meta.int.test.ts @sebc-dev
+test/contract/** @sebc-dev
 quality/** @sebc-dev
 sonar-project.properties @sebc-dev
 semgrep/** @sebc-dev

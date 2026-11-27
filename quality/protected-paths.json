@@ -57,6 +57,7 @@
     "test/global-setup.ts",
     "test/db.ts",
     "test/meta.int.test.ts",
+    "test/contract/**",
     "quality/**",
     "sonar-project.properties",
     "semgrep/**",

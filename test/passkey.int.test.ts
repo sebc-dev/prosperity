@@ -14,7 +14,7 @@ import { fixedClock } from '../src/shared/clock.ts';
 import type { FixedClock } from '../src/shared/clock.ts';
 import { createTestDatabase, databaseUri, openDatabase } from './db.ts';
 import { TEST_ORIGIN, testConfig } from './support/config.ts';
-import { seedHousehold, seedMember, seedPasskey } from './support/members.ts';
+import { seedHousehold, seedMember, seedPasskey, seedStandingAdmin } from './support/members.ts';
 import type { SeedPasskeyInput } from './support/members.ts';
 import { createVirtualAuthenticator } from './support/virtual-authenticator.ts';
 import type {
@@ -264,6 +264,7 @@ describe('connexion par passkey : refus de la passkey, du membre et de l’origi
 
   it('[passkey:revoked] un membre passé `revoked` est refusé, passkey intacte', async () => {
     const { memberId, authenticator, credentialId } = await enrol(fixture);
+    await seedStandingAdmin(fixture.app);
     await fixture.app
       .$extendTables<IdentityTables>()
       .updateTable('prosperity.members')

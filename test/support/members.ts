@@ -53,6 +53,18 @@ export async function seedMember(db: Kysely<unknown>, input: SeedMemberInput): P
   return row.id;
 }
 
+/**
+ * Un admin actif de plus : le foyer garde toujours au moins un admin actif (garde SQL), donc un test
+ * qui révoque ou rétrograde le seul admin en amorce un autre d'abord.
+ */
+export async function seedStandingAdmin(db: Kysely<unknown>): Promise<string> {
+  return seedMember(db, {
+    displayName: 'Admin du foyer',
+    email: 'admin-foyer@example.test',
+    role: 'admin',
+  });
+}
+
 export interface SeedPasskeyInput {
   readonly counter?: number;
   readonly disabledAt?: string;

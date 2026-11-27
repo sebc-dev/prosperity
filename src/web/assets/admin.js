@@ -1,4 +1,4 @@
-// Script navigateur des pages d'admin (bootstrap du premier admin, connexion, déconnexion, invitations, révocation de membres).
+// Script navigateur des pages d'admin (bootstrap du premier admin, connexion, déconnexion, invitations, révocation et promotion de membres).
 // Servi tel quel par /assets/admin.js, sous la CSP `script-src 'self'` : pas de module, pas de CDN.
 // `SimpleWebAuthnBrowser` vient de /assets/webauthn-browser.js, chargé juste avant.
 (function () {
@@ -19,6 +19,8 @@
     invitation_final: 'Cette invitation est déjà utilisée ou révoquée.',
     already_revoked: 'Ce membre est déjà révoqué.',
     last_admin: 'Impossible : ce membre est le dernier administrateur actif du foyer.',
+    already_admin: 'Ce membre est déjà administrateur.',
+    target_revoked: 'Ce membre est révoqué : il ne peut pas être promu.',
   };
 
   // La boîte d'erreur est relue à chaque appel : la page est remplacée après une création.
@@ -191,6 +193,20 @@
       });
   }
 
+  // Promotion : un acte séparé de la révocation, avec son propre step-up lié à l'identifiant de la cible.
+  function promoteMember(button) {
+    var id = button.getAttribute('data-id') || '';
+    return stepUp('member.promote', { memberId: id })
+      .then(function (assertion) {
+        return postJson('/members/' + encodeURIComponent(id) + '/promote', {
+          assertion: assertion,
+        });
+      })
+      .then(function () {
+        location.assign('/');
+      });
+  }
+
   var actions = {
     bootstrap: bootstrap,
     login: login,
@@ -198,6 +214,7 @@
     'create-invitation': createInvitation,
     'revoke-invitation': revokeInvitation,
     'revoke-member': revokeMember,
+    'promote-member': promoteMember,
   };
 
   document.addEventListener('click', function (event) {

@@ -1,0 +1,16 @@
+.git
+.github
+.planning
+.claude
+.mise
+.stryker-tmp
+node_modules
+reports
+coverage
+ui/dist
+test
+quality
+docs
+semgrep
+deploy
+**/*.test.ts

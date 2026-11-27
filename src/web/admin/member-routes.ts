@@ -86,28 +86,62 @@ const PROMOTE: GovernanceAct<
   },
 };
 
+/** Un acte sur un membre : le corps attendu, son action de step-up et les paramètres qu'elle lie. */
+interface MemberAct<Body> {
+  readonly schema: z.ZodType<Body>;
+  readonly action: string;
+  readonly paramsOf: (body: Body, memberId: string) => Record<string, string>;
+}
+
+/** L'admin dont le step-up est vérifié pour cet acte, la cible de l'URL et le corps validé. */
+interface Authorised<Body> {
+  readonly admin: Principal;
+  readonly memberId: string;
+  readonly body: Body;
+}
+
+/**
+ * Prélude commun des actes : corps et identifiant valides (400 sinon), puis step-up lié à l'action et
+ * à ses paramètres (403 sinon). Rend `undefined` quand la réponse a déjà été envoyée : l'appelant
+ * n'écrit alors rien.
+ */
+async function authorised<Body extends { readonly assertion?: unknown }>(
+  deps: MemberRoutesDeps,
+  req: Request,
+  res: Response,
+  act: MemberAct<Body>,
+): Promise<Authorised<Body> | undefined> {
+  const body = act.schema.safeParse(req.body);
+  const memberId = req.params['id'];
+  if (!body.success || typeof memberId !== 'string') {
+    res.status(400).json({ error: 'invalid_request' });
+    return undefined;
+  }
+  const admin = await confirmStepUp(
+    deps,
+    res,
+    { action: act.action, params: act.paramsOf(body.data, memberId) },
+    body.data.assertion,
+  );
+  return admin === undefined ? undefined : { admin, memberId, body: body.data };
+}
+
+/** Acte lié au seul identifiant de la cible (révocation, promotion, réactivation). */
+function memberAct(action: string): MemberAct<z.infer<typeof ActBody>> {
+  return { schema: ActBody, action, paramsOf: (_body, memberId) => ({ memberId }) };
+}
+
 async function perform<Reason extends string>(
   deps: MemberRoutesDeps,
   act: GovernanceAct<Reason>,
   req: Request,
   res: Response,
 ): Promise<void> {
-  const body = ActBody.safeParse(req.body);
-  const memberId = req.params['id'];
-  if (!body.success || typeof memberId !== 'string') {
-    res.status(400).json({ error: 'invalid_request' });
+  const allowed = await authorised(deps, req, res, memberAct(act.action));
+  if (allowed === undefined) {
     return;
   }
-  const admin = await confirmStepUp(
-    deps,
-    res,
-    { action: act.action, params: { memberId } },
-    body.data.assertion,
-  );
-  if (admin === undefined) {
-    return;
-  }
-  const outcome = await act.run(deps.governance, admin, memberId);
+  const outcome = await act.run(deps.governance, allowed.admin, allowed.memberId);
   if (outcome.ok) {
     res.json({ ok: true });
     return;
@@ -156,50 +190,38 @@ async function issueLink(
     .send(renderCreatedLinkPage(nonceOf(res), { ...issued.value, purpose }).toString());
 }
 
+/** Le lien de nouvel appareil lie aussi la durée choisie : changer la durée change l'acte signé. */
+const ISSUE_LINK: MemberAct<z.infer<typeof LinkBody>> = {
+  schema: LinkBody,
+  action: ISSUE_LINK_ACTION,
+  paramsOf: (body, memberId) => ({ memberId, hours: body.hours }),
+};
+
 /** `POST /members/:id/reattachment-link` : lien pour un nouvel appareil d'un membre actif, durée choisie. */
 async function reattachmentLink(
   deps: MemberRoutesDeps,
   req: Request,
   res: Response,
 ): Promise<void> {
-  const body = LinkBody.safeParse(req.body);
-  const memberId = req.params['id'];
-  if (!body.success || typeof memberId !== 'string') {
-    res.status(400).json({ error: 'invalid_request' });
-    return;
-  }
-  const { hours } = body.data;
-  const admin = await confirmStepUp(
-    deps,
-    res,
-    { action: ISSUE_LINK_ACTION, params: { memberId, hours } },
-    body.data.assertion,
-  );
-  if (admin !== undefined) {
+  const allowed = await authorised(deps, req, res, ISSUE_LINK);
+  if (allowed !== undefined) {
+    const { admin, memberId, body } = allowed;
     await issueLink(deps, res, admin, {
       memberId,
       purpose: 'new_device',
-      hours: Number.parseInt(hours, 10),
+      hours: Number.parseInt(body.hours, 10),
     });
   }
 }
 
 /** `POST /members/:id/reactivate` : lien de réactivation (durée par défaut) pour un membre révoqué. */
 async function reactivate(deps: MemberRoutesDeps, req: Request, res: Response): Promise<void> {
-  const body = ActBody.safeParse(req.body);
-  const memberId = req.params['id'];
-  if (!body.success || typeof memberId !== 'string') {
-    res.status(400).json({ error: 'invalid_request' });
-    return;
-  }
-  const admin = await confirmStepUp(
-    deps,
-    res,
-    { action: REACTIVATE_ACTION, params: { memberId } },
-    body.data.assertion,
-  );
-  if (admin !== undefined) {
-    await issueLink(deps, res, admin, { memberId, purpose: 'reactivation' });
+  const allowed = await authorised(deps, req, res, memberAct(REACTIVATE_ACTION));
+  if (allowed !== undefined) {
+    await issueLink(deps, res, allowed.admin, {
+      memberId: allowed.memberId,
+      purpose: 'reactivation',
+    });
   }
 }
 

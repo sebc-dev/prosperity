@@ -3,12 +3,35 @@ import type { Kysely } from 'kysely';
 import type {
   GovernanceUnitOfWork,
   IdentityTransaction,
+  NewPasskey,
+  ReattachmentUnitOfWork,
   UnitOfWork,
 } from '../../application/ports.ts';
 import { createAuditStore } from './audit-store.ts';
 import { createInvitationStore } from './invitation-store.ts';
 import { createMemberGovernanceStore } from './member-governance-store.ts';
+import { createReattachmentStore } from './reattachment-store.ts';
 import type { IdentityTables } from './tables.ts';
+
+/** Ajoute une passkey active au membre, dans la transaction de `trx`. */
+async function insertPasskey(trx: Kysely<unknown>, passkey: NewPasskey): Promise<void> {
+  await trx
+    .$extendTables<IdentityTables>()
+    .insertInto('prosperity.passkeys')
+    .values({
+      credential_id: passkey.credentialId,
+      member_id: passkey.memberId,
+      public_key: passkey.publicKey,
+      counter: passkey.counter,
+      transports: [...passkey.transports],
+      backed_up: passkey.backedUp,
+      device_type: passkey.deviceType,
+      created_at: passkey.createdAt.toString(),
+      last_used_at: null,
+      disabled_at: null,
+    })
+    .execute();
+}
 
 /** Écritures d'identité liées à une transaction Kysely ; requêtes paramétrées seulement. */
 function bindTransaction(trx: Kysely<unknown>): IdentityTransaction {
@@ -38,23 +61,7 @@ function bindTransaction(trx: Kysely<unknown>): IdentityTransaction {
         })
         .execute();
     },
-    async addPasskey(passkey) {
-      await tables
-        .insertInto('prosperity.passkeys')
-        .values({
-          credential_id: passkey.credentialId,
-          member_id: passkey.memberId,
-          public_key: passkey.publicKey,
-          counter: passkey.counter,
-          transports: [...passkey.transports],
-          backed_up: passkey.backedUp,
-          device_type: passkey.deviceType,
-          created_at: passkey.createdAt.toString(),
-          last_used_at: null,
-          disabled_at: null,
-        })
-        .execute();
-    },
+    addPasskey: (passkey) => insertPasskey(trx, passkey),
     audit: createAuditStore(trx),
     invitations: createInvitationStore(trx),
   };
@@ -91,5 +98,22 @@ export function createGovernanceUnitOfWork(db: Kysely<unknown>): GovernanceUnitO
         .execute((trx) =>
           work({ members: createMemberGovernanceStore(trx), audit: createAuditStore(trx) }),
         ),
+  };
+}
+
+/**
+ * Unité de travail du rattachement (nouvel appareil, réactivation) : le lien, la passkey ajoutée et
+ * l'audit partagent la même transaction, validée si `work` aboutit, annulée s'il lève.
+ */
+export function createReattachmentUnitOfWork(db: Kysely<unknown>): ReattachmentUnitOfWork {
+  return {
+    transact: (work) =>
+      db.transaction().execute((trx) =>
+        work({
+          reattachments: createReattachmentStore(trx),
+          addPasskey: (passkey) => insertPasskey(trx, passkey),
+          audit: createAuditStore(trx),
+        }),
+      ),
   };
 }

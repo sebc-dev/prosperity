@@ -58,3 +58,16 @@ export type { StepUpAct, StepUpDeps } from './application/step-up.ts';
 export { startStepUp, verifyStepUp } from './application/step-up.ts';
 export type { GovernanceDeps } from './application/governance.ts';
 export { promoteMember, revokeMember } from './application/governance.ts';
+export { createReattachmentStore } from './adapters/db/reattachment-store.ts';
+export { createReattachmentUnitOfWork } from './adapters/db/unit-of-work.ts';
+export type {
+  CheckReattachmentError,
+  ReattachmentDeps,
+  RedeemReattachmentError,
+} from './application/reattachment.ts';
+export {
+  checkReattachmentCode,
+  issueReattachmentLink,
+  redeemReattachmentLink,
+  revokeReattachmentLink,
+} from './application/reattachment.ts';

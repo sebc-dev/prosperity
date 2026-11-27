@@ -1,4 +1,4 @@
-import { createHash, randomBytes } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import type {
   PublicKeyCredentialCreationOptionsJSON,
   RegistrationResponseJSON,
@@ -12,8 +12,8 @@ import { invitationExpiry, invitationState } from '../domain/invitation.ts';
 import type { InvitationState } from '../domain/invitation.ts';
 import type { Principal } from '../domain/member.ts';
 import { challengeExpiry } from '../domain/passkey.ts';
-import { consumeAnnouncedChallenge } from './challenge.ts';
-import { newPasskey } from './enrolment.ts';
+import { hashCode, hashFromHex } from './code-hash.ts';
+import { newPasskey, verifyEnrolment } from './enrolment.ts';
 import type {
   ChallengeContext,
   ChallengeStore,
@@ -58,10 +58,6 @@ export interface InvitationSummary {
   readonly createdAt: Temporal.Instant;
   readonly expiresAt: Temporal.Instant;
   readonly state: InvitationState;
-}
-
-function hashCode(canonical: string): CodeHash {
-  return new Uint8Array(createHash('sha256').update(canonical, 'utf8').digest());
 }
 
 async function isActiveAdmin(deps: InvitationDeps, actor: Principal): Promise<boolean> {
@@ -177,17 +173,13 @@ interface RedeemContext {
   readonly codeHash: CodeHash;
 }
 
-const HASH_HEX = /^[0-9a-f]{64}$/u;
-
 function redeemContextOf(context: ChallengeContext): RedeemContext | undefined {
-  const { flow, memberId, codeHash } = context;
-  if (flow !== 'invitation' || typeof memberId !== 'string') {
+  const { flow, memberId } = context;
+  const codeHash = hashFromHex(context['codeHash']);
+  if (flow !== 'invitation' || typeof memberId !== 'string' || codeHash === undefined) {
     return undefined;
   }
-  if (typeof codeHash !== 'string' || !HASH_HEX.test(codeHash)) {
-    return undefined;
-  }
-  return { memberId, codeHash: new Uint8Array(Buffer.from(codeHash, 'hex')) };
+  return { memberId, codeHash };
 }
 
 /**
@@ -239,24 +231,16 @@ export async function redeemInvitation(
   expectedOrigin: string,
 ): Promise<Result<{ readonly memberId: string }, RedeemInvitationError>> {
   const now = deps.clock.now();
-  const issued = await consumeAnnouncedChallenge(
-    deps.challenges,
-    response.response.clientDataJSON,
-    'registration',
-    now,
-  );
-  const context = issued === undefined ? undefined : redeemContextOf(issued.context);
-  if (issued === undefined || context === undefined) {
-    return { ok: false, error: 'challenge-invalid' };
-  }
-  const verification = await deps.ceremonies.verifyRegistration({
+  const enrolled = await verifyEnrolment(deps, {
     response,
-    expectedChallenge: issued.challenge,
     expectedOrigin,
+    now,
+    parseContext: redeemContextOf,
   });
-  if (!verification.verified) {
-    return { ok: false, error: 'verification-failed' };
+  if (!enrolled.ok) {
+    return enrolled;
   }
+  const { context, verification } = enrolled.value;
   const { memberId, codeHash } = context;
   const consumed = await deps.unitOfWork.transact(async (tx) => {
     const invitation = await tx.invitations.consume(codeHash, memberId, now);

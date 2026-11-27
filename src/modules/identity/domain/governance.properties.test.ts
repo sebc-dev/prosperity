@@ -68,7 +68,7 @@ function apply(members: readonly GovernedMember[], { act, actorIndex, targetInde
 test.prop([household])(
   'aucune suite d’actes acceptés par le domaine ne laisse zéro admin actif',
   ({ members, commands }) => {
-    let state = members;
+    let state: readonly GovernedMember[] = members;
     expect(activeAdmins(state).length).toBeGreaterThanOrEqual(1);
     for (const next of commands) {
       state = apply(state, next).members;
@@ -80,7 +80,7 @@ test.prop([household])(
 test.prop([household])(
   'un acte refusé ne change rien, un acte accepté change exactement la cible',
   ({ members, commands }) => {
-    let state = members;
+    let state: readonly GovernedMember[] = members;
     for (const next of commands) {
       const result = apply(state, next);
       const changedIds = result.members

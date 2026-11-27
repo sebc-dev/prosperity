@@ -272,10 +272,15 @@ describe('vie de la session', () => {
     await withFixture({}, async (fixture) => {
       const { alice } = await seedHouseholdOfThree(fixture);
       const cookie = sessionCookie(await login(fixture, alice));
+      // Un second admin garde le foyer valable (garde SQL du dernier admin) : seule Alice est révoquée.
+      await seedMember(fixture.db, {
+        displayName: 'Dora',
+        email: 'dora@example.test',
+        role: 'admin',
+      });
       await sql`
-        UPDATE prosperity.members SET status = 'revoked', revoked_at = now() WHERE role = 'admin'`.execute(
-        fixture.db,
-      );
+        UPDATE prosperity.members SET status = 'revoked', revoked_at = now()
+        WHERE email = 'alice@example.test'`.execute(fixture.db);
 
       const after = await fixture.client.get('/', { cookie });
 

@@ -8,6 +8,7 @@ import type { IdentityTables } from '../src/modules/identity/adapters/db/tables.
 import { REFRESH_IDLE_SECONDS } from '../src/oauth/provider-ttl.ts';
 import { TEST_ORIGIN } from './support/config.ts';
 import { createTestFetch } from './support/http.ts';
+import { seedMember } from './support/members.ts';
 import { MCP_URL, startOAuthFixture } from './support/oauth-fixture.ts';
 import type { OAuthFixture } from './support/oauth-fixture.ts';
 import { CLAUDE_CLIENT_ID, createPkce, postToken } from './support/oauth-flow.ts';
@@ -168,6 +169,12 @@ describe('membre révoqué', () => {
   it('le refresh suivant d un membre passé revoked échoue en invalid_grant', async () => {
     const browser = fixture.newBrowser();
     const first = await firstTokens(browser);
+    // Le membre du fixture est le seul admin : un second admin garde le foyer valable (garde SQL).
+    const otherAdminId = await seedMember(fixture.db, {
+      displayName: 'Dora',
+      email: 'dora@example.test',
+      role: 'admin',
+    });
     await tables()
       .updateTable('prosperity.members')
       .set({ status: 'revoked', revoked_at: '2026-02-01T00:00:00Z' })
@@ -182,6 +189,7 @@ describe('membre révoqué', () => {
         .set({ status: 'active', revoked_at: null })
         .where('id', '=', fixture.memberId)
         .execute();
+      await tables().deleteFrom('prosperity.members').where('id', '=', otherAdminId).execute();
     }
   });
 });

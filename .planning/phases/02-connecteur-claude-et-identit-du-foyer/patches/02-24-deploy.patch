@@ -1,0 +1,455 @@
+diff --git a/deploy/cloudflared/config.yml b/deploy/cloudflared/config.yml
+new file mode 100644
+index 0000000..20574dc
+--- /dev/null
++++ b/deploy/cloudflared/config.yml
+@@ -0,0 +1,20 @@
++# généré par src/web/cloudflared-ingress.ts, ne pas éditer
++credentials-file: /etc/cloudflared/credentials.json
++ingress:
++  - path: ^/mcp$
++    service: http://127.0.0.1:3000
++  - path: ^/\.well-known/(oauth-protected-resource(/mcp)?|oauth-authorization-server|openid-configuration)$
++    service: http://127.0.0.1:3000
++  - path: ^/authorize(/[A-Za-z0-9_-]+)?$
++    service: http://127.0.0.1:3000
++  - path: ^/token(/revocation)?$
++    service: http://127.0.0.1:3000
++  - path: ^/jwks$
++    service: http://127.0.0.1:3000
++  - path: ^/interaction/[A-Za-z0-9_-]+$
++    service: http://127.0.0.1:3000
++  - path: ^/interaction/[A-Za-z0-9_-]+/(passkey/options|passkey/verify|code/check|code/register|consent|abort)$
++    service: http://127.0.0.1:3000
++  - path: ^/assets/(webauthn-browser|interaction)\.js$
++    service: http://127.0.0.1:3000
++  - service: http_status:404
+diff --git a/deploy/quadlet/prosperity-admin-cert.container b/deploy/quadlet/prosperity-admin-cert.container
+new file mode 100644
+index 0000000..9dbb85f
+--- /dev/null
++++ b/deploy/quadlet/prosperity-admin-cert.container
+@@ -0,0 +1,36 @@
++# Certificat de l'hôte d'administration (D-11, Q1c) : `lego` (ACME, Let's Encrypt) en DNS-01
++# Cloudflare, joué par prosperity-admin-cert.timer chaque jour. `lego run` obtient le certificat la
++# première fois et ne le renouvelle que lorsqu'il reste moins de 30 jours (`LEGO_RENEW_DAYS`).
++#
++# Le certificat (`admin.crt`) et sa clé (`admin.key`, 0600, propriété de l'utilisateur de l'hôte)
++# s'écrivent dans `%h/.local/share/prosperity/lego/certificates`, que l'app monte en lecture seule : aucune
++# copie. `ExecStartPost` envoie ensuite `SIGHUP` à l'app, qui relit le certificat sans redémarrer
++# (plan 02-23) ; le signal part aussi quand rien n'a changé, ce qui est sans effet. Le `-` initial
++# ignore l'échec (app arrêtée) : le renouvellement ne doit pas dépendre de l'app.
++#
++# Hors dépôt (T-02-46) : le secret `prosperity-cloudflare-dns-token` (jeton API limité à la zone,
++# Zone:DNS:Edit et Zone:Zone:Read) et le fichier d'environnement 0600 `%h/.config/prosperity/lego.env`
++# (LEGO_DOMAINS=<hôte d'admin>, LEGO_EMAIL=<email ACME>, LEGO_ACCEPT_TOS=true).
++# [ASSUMED] noms de fichiers `certificates/admin.crt|key` de `lego` v5 avec `LEGO_CERT_NAME=admin`,
++# à constater à la première émission (runbook).
++[Unit]
++Description=Renouvellement du certificat de l'hôte d'administration (D-11)
++
++[Container]
++ContainerName=prosperity-admin-cert
++Image=docker.io/goacme/lego:v5.6.0@sha256:6f1583fc026a455ea46a7a5858c576105bb69c2e2de69db391cab7f14750350c
++Exec=run
++EnvironmentFile=%h/.config/prosperity/lego.env
++Environment=LEGO_PATH=/data
++Environment=LEGO_DNS=cloudflare
++Environment=LEGO_CERT_NAME=admin
++Environment=LEGO_RENEW_DAYS=30
++Secret=prosperity-cloudflare-dns-token,type=env,target=CF_DNS_API_TOKEN
++Volume=%h/.local/share/prosperity/lego:/data
++NoNewPrivileges=true
++DropCapability=all
++
++[Service]
++Type=oneshot
++TimeoutStartSec=15min
++ExecStartPost=-/usr/bin/podman kill --signal HUP prosperity-app
+diff --git a/deploy/quadlet/prosperity-app.container b/deploy/quadlet/prosperity-app.container
+new file mode 100644
+index 0000000..fc96bd8
+--- /dev/null
++++ b/deploy/quadlet/prosperity-app.container
+@@ -0,0 +1,54 @@
++# App Prosperity (OPS-01, D-04) : serveur MCP, serveur d'autorisation OAuth, pages de connexion et
++# d'administration. Dans le pod `prosperity`, à côté de `cloudflared` (même `127.0.0.1`) ; image
++# `localhost/prosperity:current` construite sur l'hôte (plan 02-23, runbook). Lecture seule, aucune
++# capacité, pas d'élévation de privilèges (T-02-48).
++#
++# Trois écoutes, toutes dans le pod : public `127.0.0.1:3000` (joint par `cloudflared` seulement),
++# administration `0.0.0.0:8443` en HTTPS (publiée sur l'IP tailnet par l'extension du pod, jamais routée
++# par `cloudflared`, D-11), santé `127.0.0.1:3001` (interne, jamais publiée ni routée).
++#
++# Secrets Podman, hors dépôt (T-02-46) : prosperity-database-url, prosperity-signing-jwks,
++# prosperity-cookie-keys. Fichier d'environnement 0600, hors dépôt : `%h/.config/prosperity/env`
++# (PROSPERITY_PUBLIC_ORIGIN, PROSPERITY_ADMIN_ORIGIN : valeurs propres à l'hôte, jamais versionnées).
++# Secret de bootstrap : volontairement absent de ce fichier. Il s'ajoute par une extension hors dépôt
++# (`prosperity-app.container.d/bootstrap.conf` : `[Container]` puis
++# `Secret=prosperity-bootstrap-secret,type=env,target=PROSPERITY_BOOTSTRAP_SECRET`), supprimée avec
++# le secret une fois le premier admin créé : une unité qui référencerait un secret retiré ne
++# démarrerait plus.
++#
++# Certificat d'admin : le dossier `certificates` de `lego` (prosperity-admin-cert.container) est monté en
++# lecture seule ; l'app le relit sur `SIGHUP` (plan 02-23).
++[Unit]
++Description=App Prosperity : MCP, OAuth et administration (OPS-01, D-04)
++Requires=prosperity-migrate.service
++After=prosperity-migrate.service prosperity-postgres.service
++
++[Container]
++ContainerName=prosperity-app
++Image=localhost/prosperity:current
++Pod=prosperity.pod
++ReadOnly=true
++NoNewPrivileges=true
++DropCapability=all
++EnvironmentFile=%h/.config/prosperity/env
++Environment=PROSPERITY_ADMIN_TLS_CERT_FILE=/run/prosperity/tls/admin.crt
++Environment=PROSPERITY_ADMIN_TLS_KEY_FILE=/run/prosperity/tls/admin.key
++Secret=prosperity-database-url,type=env,target=PROSPERITY_DATABASE_URL
++Secret=prosperity-signing-jwks,type=env,target=PROSPERITY_SIGNING_JWKS
++Secret=prosperity-cookie-keys,type=env,target=PROSPERITY_COOKIE_KEYS
++Volume=%h/.local/share/prosperity/lego/certificates:/run/prosperity/tls:ro
++HealthCmd=node -e "fetch('http://127.0.0.1:3001/healthz').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"
++HealthInterval=30s
++HealthTimeout=10s
++HealthRetries=3
++HealthStartPeriod=30s
++# Sans cette consigne, un conteneur « unhealthy » reste en vie : la politique de redémarrage de
++# systemd ne le relève qu'une fois le conteneur arrêté.
++HealthOnFailure=kill
++
++[Service]
++Restart=always
++TimeoutStartSec=300
++
++[Install]
++WantedBy=default.target
+diff --git a/deploy/quadlet/prosperity-cloudflared.container b/deploy/quadlet/prosperity-cloudflared.container
+new file mode 100644
+index 0000000..98a57c0
+--- /dev/null
++++ b/deploy/quadlet/prosperity-cloudflared.container
+@@ -0,0 +1,34 @@
++# Tunnel `cloudflared` de Prosperity (OPS-01, D-01, D-03, D-04) : dans le pod `prosperity`, il joint
++# l'app par `http://127.0.0.1:3000` et ne route que les règles d'ingress de
++# deploy/cloudflared/config.yml (générées depuis l'allowlist publique, règle finale `404`). Ni
++# l'administration, ni le bootstrap, ni `/healthz` n'y figurent (T-02-50).
++#
++# Hors dépôt (T-02-46) : l'identifiant du tunnel (fichier d'environnement 0600
++# `%h/.config/prosperity/tunnel.env`, ligne `PROSPERITY_TUNNEL_ID=<UUID>`, lu par systemd pour
++# développer `${PROSPERITY_TUNNEL_ID}`), le secret `prosperity-tunnel-credentials` (le `<UUID>.json`
++# de `cloudflared tunnel create`), monté en fichier. La configuration (publique, sans hostname) est
++# copiée de deploy/cloudflared/config.yml vers `%h/.config/prosperity/cloudflared/config.yml`.
++#
++# `cloudflared` tourne sous l'uid 65532 de son image (`nonroot`) : le secret lui appartient.
++[Unit]
++Description=Tunnel cloudflared de Prosperity (OPS-01, D-01, D-03)
++Requires=prosperity-app.service
++After=prosperity-app.service
++
++[Container]
++ContainerName=prosperity-cloudflared
++Image=docker.io/cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6
++Pod=prosperity.pod
++ReadOnly=true
++NoNewPrivileges=true
++DropCapability=all
++Volume=%h/.config/prosperity/cloudflared/config.yml:/etc/cloudflared/config.yml:ro
++Secret=prosperity-tunnel-credentials,type=mount,target=/etc/cloudflared/credentials.json,uid=65532,gid=65532,mode=0400
++Exec=tunnel --no-autoupdate --config /etc/cloudflared/config.yml run ${PROSPERITY_TUNNEL_ID}
++
++[Service]
++EnvironmentFile=%h/.config/prosperity/tunnel.env
++Restart=always
++
++[Install]
++WantedBy=default.target
+diff --git a/deploy/quadlet/prosperity-migrate.container b/deploy/quadlet/prosperity-migrate.container
+new file mode 100644
+index 0000000..3a4f4a2
+--- /dev/null
++++ b/deploy/quadlet/prosperity-migrate.container
+@@ -0,0 +1,31 @@
++# Migration de la base de Prosperity (OPS-01, D-04) : unité one-shot jouée avant l'app, avec la même
++# image `localhost/prosperity:current` (plan 02-23) et le rôle de migration `prosperity_migrator`,
++# jamais le rôle applicatif.
++#
++# L'image a pour ENTRYPOINT `node src/main.ts` : `Entrypoint=node` le remplace pour lancer la commande
++# `src/cli/migrate.ts` (sans quoi `Exec=` serait ajouté en arguments de l'app). Elle écrit sur la sortie
++# standard les migrations appliquées (journal : `journalctl --user -u prosperity-migrate`) et sort 0 ou 1.
++#
++# Secret hors dépôt : `prosperity-migrator-database-url` (URL complète du rôle, mot de passe inclus).
++# Mise à jour : `systemctl --user restart prosperity-migrate` rejoue la migration puis redémarre l'app
++# (l'app dépend de cette unité, qui reste « active » une fois la migration réussie).
++[Unit]
++Description=Migration de la base de Prosperity (OPS-01, D-04)
++Requires=prosperity-postgres.service
++After=prosperity-postgres.service
++
++[Container]
++ContainerName=prosperity-migrate
++Image=localhost/prosperity:current
++Network=prosperity.network
++Entrypoint=node
++Exec=src/cli/migrate.ts
++Secret=prosperity-migrator-database-url,type=env,target=PROSPERITY_MIGRATOR_DATABASE_URL
++ReadOnly=true
++NoNewPrivileges=true
++DropCapability=all
++
++[Service]
++Type=oneshot
++RemainAfterExit=yes
++TimeoutStartSec=300
+diff --git a/deploy/quadlet/prosperity-pgdata.volume b/deploy/quadlet/prosperity-pgdata.volume
+new file mode 100644
+index 0000000..2997590
+--- /dev/null
++++ b/deploy/quadlet/prosperity-pgdata.volume
+@@ -0,0 +1,6 @@
++# Volume des données PostgreSQL de Prosperity (OPS-01, D-04). Monté sur `/var/lib/postgresql` par
++# prosperity-postgres.container (le PGDATA de l'image 18 est `/var/lib/postgresql/18/docker`).
++# C'est le seul état à sauvegarder : `pg_dump` quotidien (CLAUDE.md § 3.7), jamais une copie à chaud
++# du volume.
++[Volume]
++VolumeName=prosperity-pgdata
+diff --git a/deploy/quadlet/prosperity-postgres.container b/deploy/quadlet/prosperity-postgres.container
+new file mode 100644
+index 0000000..f4d3843
+--- /dev/null
++++ b/deploy/quadlet/prosperity-postgres.container
+@@ -0,0 +1,39 @@
++# PostgreSQL 18 de Prosperity (OPS-01, D-04), hors du pod : cycle de vie indépendant de l'app.
++#
++# Aucun `PublishPort` (T-02-49) : seuls les conteneurs du réseau `prosperity` la joignent, par le nom
++# `prosperity-postgres`. Image épinglée par digest (tag `18.7-trixie`, digest lu le 2026-11-27) ; à
++# relire à chaque mise à jour (pull request dédiée). Piège PG 18 : volume sur `/var/lib/postgresql`,
++# jamais `/var/lib/postgresql/data`.
++#
++# Secret hors dépôt : `prosperity-pg-superuser` (mot de passe du superutilisateur `postgres`, créé par
++# `podman secret create`). Les rôles `prosperity_migrator` et `prosperity_app` et leurs mots de passe
++# sont provisionnés à la main (runbook), jamais par une unité.
++[Unit]
++Description=PostgreSQL 18 de Prosperity (OPS-01, D-04)
++
++[Container]
++ContainerName=prosperity-postgres
++Image=docker.io/library/postgres:18.7-trixie@sha256:64c8b0d31e4ab6ea665e8426ea406a94bf52de3c05b3a4a8bf713704eefa9328
++Network=prosperity.network
++Volume=prosperity-pgdata.volume:/var/lib/postgresql
++Secret=prosperity-pg-superuser,type=env,target=POSTGRES_PASSWORD
++# L'entrypoint de l'image prépare PGDATA en root puis cède la main à `postgres` : ces cinq capacités
++# suffisent, tout le reste est retiré.
++DropCapability=all
++AddCapability=CHOWN DAC_OVERRIDE FOWNER SETGID SETUID
++NoNewPrivileges=true
++HealthCmd=pg_isready -U postgres
++HealthInterval=10s
++HealthTimeout=5s
++HealthRetries=5
++HealthStartPeriod=30s
++# Le service n'est « démarré » pour systemd qu'une fois la base prête : la migration et l'app, qui
++# en dépendent, ne démarrent pas contre une base qui n'accepte pas encore de connexions.
++Notify=healthy
++
++[Service]
++Restart=always
++TimeoutStartSec=300
++
++[Install]
++WantedBy=default.target
+diff --git a/deploy/quadlet/prosperity.network b/deploy/quadlet/prosperity.network
+new file mode 100644
+index 0000000..abfe566
+--- /dev/null
++++ b/deploy/quadlet/prosperity.network
+@@ -0,0 +1,8 @@
++# Réseau dédié de Prosperity (OPS-01, D-04) : PostgreSQL et le pod `prosperity` (app + cloudflared)
++# s'y résolvent par nom de conteneur (DNS du réseau, `prosperity-postgres`). Il n'est pas interne :
++# `cloudflared` doit sortir vers Cloudflare. Rien n'est publié sur l'hôte par ce fichier ;
++# PostgreSQL n'a jamais de `PublishPort` (T-02-49).
++#
++# Installation : `~/.config/containers/systemd/` (Podman rootless), voir docs/runbooks/deploiement.md.
++[Network]
++NetworkName=prosperity
+diff --git a/deploy/quadlet/prosperity.pod b/deploy/quadlet/prosperity.pod
+new file mode 100644
+index 0000000..512ccf7
+--- /dev/null
++++ b/deploy/quadlet/prosperity.pod
+@@ -0,0 +1,25 @@
++# Pod `prosperity` : l'app et `cloudflared` partagent le même espace réseau, donc `127.0.0.1`
++# (OPS-01, D-04). L'app n'écoute pour le public que sur la boucle locale du pod, et seul `cloudflared`
++# la joint (`http://127.0.0.1:3000`). Elle ne publie rien sur l'hôte : `/healthz` écoute sur
++# `127.0.0.1:3001`, sans publication, et la sonde passe par `HealthCmd` ou `podman exec`.
++#
++# Aucun `PublishPort` n'est versionné (D-11) : l'écoute d'administration (8443) est publiée sur
++# l'IP tailnet seulement, par un fichier d'extension créé sur l'hôte, hors dépôt (IP non versionnée) :
++#   ~/.config/containers/systemd/prosperity.pod.d/publish.conf
++#     [Pod]
++#     PublishPort=<IP de tailscale0>:8443:8443
++#     [Service]
++#     ExecStartPre=/bin/sh -c 'until ip -4 addr show tailscale0 | grep -q inet; do sleep 2; done'
++#     TimeoutStartSec=300
++# `ExecStartPre` attend l'interface : une unité utilisateur ne peut pas dépendre de `tailscaled`, qui est
++# une unité système, et la publication échouerait au démarrage de la machine.
++# [ASSUMED] extensions Quadlet (`*.pod.d/`) supportées par la version de Podman de `kfzserver`,
++# vérifiées par l'audit du runbook.
++#
++# `UserNS=keep-id` : l'utilisateur de l'hôte correspond à l'uid 1000 du conteneur (celui de l'image),
++# si bien que le certificat d'admin écrit par `lego` sous l'identité de l'hôte (clé en 0600) est lisible
++# par l'app sans copie ni chmod élargi.
++[Pod]
++PodName=prosperity
++Network=prosperity.network
++UserNS=keep-id:uid=1000,gid=1000
+diff --git a/deploy/systemd/prosperity-admin-cert.timer b/deploy/systemd/prosperity-admin-cert.timer
+new file mode 100644
+index 0000000..1c7b973
+--- /dev/null
++++ b/deploy/systemd/prosperity-admin-cert.timer
+@@ -0,0 +1,16 @@
++# Déclenchement quotidien du renouvellement du certificat de l'hôte d'administration (D-11, Q1c), pour
++# l'unité prosperity-admin-cert.service que Quadlet génère depuis
++# deploy/quadlet/prosperity-admin-cert.container. `lego` ne renouvelle qu'à moins de 30 jours de
++# l'échéance : le passage quotidien est sans effet le reste du temps.
++# À installer dans `~/.config/systemd/user/` puis `systemctl --user enable --now
++# prosperity-admin-cert.timer` ; `Persistent=true` rejoue le passage manqué au prochain démarrage.
++[Unit]
++Description=Renouvellement quotidien du certificat de l'hôte d'administration (D-11)
++
++[Timer]
++OnCalendar=*-*-* 03:30:00
++RandomizedDelaySec=30m
++Persistent=true
++
++[Install]
++WantedBy=timers.target
+diff --git a/src/web/cloudflared-config.test.ts b/src/web/cloudflared-config.test.ts
+new file mode 100644
+index 0000000..7fe4966
+--- /dev/null
++++ b/src/web/cloudflared-config.test.ts
+@@ -0,0 +1,120 @@
++import { readFileSync, readdirSync } from 'node:fs';
++import { join } from 'node:path';
++import { describe, expect, it } from 'vitest';
++import { renderCloudflaredIngress } from './cloudflared-ingress.ts';
++import { PUBLIC_ROUTES } from './public-routes.ts';
++
++// D-03 : la couche 1 (ingress `cloudflared`, versionnée sous deploy/) et la couche 2 (allowlist de
++// l'app, `PUBLIC_ROUTES`) ne peuvent pas diverger. Le fichier se régénère par :
++//   node --input-type=module -e "import { PUBLIC_ROUTES } from './src/web/public-routes.ts';
++//   import { renderCloudflaredIngress } from './src/web/cloudflared-ingress.ts';
++//   process.stdout.write(renderCloudflaredIngress(PUBLIC_ROUTES, { service: 'http://127.0.0.1:3000',
++//   credentialsFile: '/etc/cloudflared/credentials.json' }))" > deploy/cloudflared/config.yml
++
++const ROOT = join(import.meta.dirname, '..', '..');
++const CONFIG = readFileSync(join(ROOT, 'deploy', 'cloudflared', 'config.yml'), 'utf8');
++const QUADLET_DIR = join(ROOT, 'deploy', 'quadlet');
++
++interface DeployFile {
++  readonly name: string;
++  readonly text: string;
++}
++
++const UNITS: readonly DeployFile[] = readdirSync(QUADLET_DIR).map((name) => ({
++  name,
++  text: readFileSync(join(QUADLET_DIR, name), 'utf8'),
++}));
++const TIMER: DeployFile = {
++  name: 'prosperity-admin-cert.timer',
++  text: readFileSync(join(ROOT, 'deploy', 'systemd', 'prosperity-admin-cert.timer'), 'utf8'),
++};
++const DEPLOY_FILES: readonly DeployFile[] = [{ name: 'config.yml', text: CONFIG }, ...UNITS, TIMER];
++
++const ALLOWED_HOSTS = new Set(['127.0.0.1', 'localhost', 'prosperity.example']);
++const TAILNET_IP = /(?:^|\D)100\.\d{1,3}\.\d{1,3}\.\d{1,3}/;
++const PASSWORD_URL = /postgres(?:ql)?:\/\/[^\s@]*@/;
++const URL_HOST = /https?:\/\/([A-Za-z0-9.-]+)/g;
++
++/** Lignes (sans retrait) de `text` qui répondent à `predicate`. */
++function linesWhere(text: string, predicate: (line: string) => boolean): string[] {
++  return text
++    .split('\n')
++    .map((line) => line.trim())
++    .filter(predicate);
++}
++
++/** Fichiers de `files` dont au moins une ligne répond à `predicate` (nom du fichier : ligne). */
++function offenders(files: readonly DeployFile[], predicate: (line: string) => boolean): string[] {
++  return files.flatMap(({ name, text }) =>
++    linesWhere(text, predicate).map((line) => `${name} : ${line}`),
++  );
++}
++
++describe('ingress cloudflared versionné (D-03, couche 1 = couche 2)', () => {
++  it('est exactement la sortie de renderCloudflaredIngress(PUBLIC_ROUTES)', () => {
++    expect(CONFIG).toBe(
++      renderCloudflaredIngress(PUBLIC_ROUTES, {
++        service: 'http://127.0.0.1:3000',
++        credentialsFile: '/etc/cloudflared/credentials.json',
++      }),
++    );
++  });
++
++  it('ne porte ni clé hostname ni identifiant de tunnel', () => {
++    const keys = linesWhere(CONFIG, (line) => /^(?:- )?(?:hostname|tunnel):/.test(line));
++    expect(keys).toEqual([]);
++  });
++
++  it('se termine par la règle 404', () => {
++    expect(CONFIG.trimEnd().split('\n').at(-1)).toBe('  - service: http_status:404');
++  });
++
++  it("ne route ni la santé, ni l'administration, ni le bootstrap", () => {
++    const routed = linesWhere(CONFIG, (line) => /healthz|admin|bootstrap/i.test(line));
++    expect(routed).toEqual([]);
++  });
++});
++
++describe('unités de déploiement versionnées', () => {
++  it("ne publient aucun port : ni PostgreSQL, ni l'app (la publication d'admin est hors dépôt)", () => {
++    expect(offenders(UNITS, (line) => line.startsWith('PublishPort='))).toEqual([]);
++  });
++
++  it("n'embarquent aucune adresse tailnet ni mot de passe dans une URL", () => {
++    const leaks = offenders(
++      DEPLOY_FILES,
++      (line) => TAILNET_IP.test(line) || PASSWORD_URL.test(line) || line.includes('.ts.net'),
++    );
++    expect(leaks).toEqual([]);
++  });
++
++  it("n'embarquent aucun hostname réel (seuls prosperity.example, localhost et 127.0.0.1)", () => {
++    const hosts = DEPLOY_FILES.flatMap(({ name, text }) =>
++      [...text.matchAll(URL_HOST)].map((match) => `${name} : ${String(match[1])}`),
++    );
++    const foreign = hosts.filter((entry) => !ALLOWED_HOSTS.has(entry.split(' : ')[1] ?? ''));
++    expect(foreign).toEqual([]);
++  });
++
++  it('épinglent chaque image distante par digest', () => {
++    const unpinned = offenders(
++      UNITS,
++      (line) =>
++        line.startsWith('Image=') &&
++        !line.startsWith('Image=localhost/') &&
++        !/@sha256:[0-9a-f]{64}$/.test(line),
++    );
++    expect(unpinned).toEqual([]);
++  });
++
++  it("durcissent l'app et le tunnel : lecture seule, sans capacité ni élévation", () => {
++    const required = ['ReadOnly=true', 'NoNewPrivileges=true', 'DropCapability=all'];
++    const missing = ['prosperity-app.container', 'prosperity-cloudflared.container'].flatMap(
++      (name) => {
++        const lines = linesWhere(UNITS.find((unit) => unit.name === name)?.text ?? '', () => true);
++        return required.filter((line) => !lines.includes(line)).map((line) => `${name} : ${line}`);
++      },
++    );
++    expect(missing).toEqual([]);
++  });
++});

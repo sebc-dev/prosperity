@@ -12,6 +12,8 @@ import {
   createMemberPasskeys,
   createMemberRoster,
   createPasskeyStore,
+  createReattachmentStore,
+  createReattachmentUnitOfWork,
   createSimpleWebAuthnCeremonies,
   createStepUpStore,
 } from '../modules/identity/public.ts';
@@ -22,15 +24,33 @@ import type { AdminAppDeps } from '../web/admin/admin-app.ts';
 /** Nom du site affiché par les gestionnaires de passkeys (le même que sur l'écoute publique). */
 const RP_NAME = 'Prosperity';
 
-/** Actes de gouvernance (révocation, promotion) : même garde et même step-up, transaction dédiée. */
+/**
+ * Actes sur les membres (révocation, promotion, lien de rattachement, réactivation) : même garde et
+ * même step-up, transaction de gouvernance dédiée et services de rattachement.
+ */
 function governanceDeps(base: {
   readonly sessions: AdminAppDeps['sessions'];
   readonly stepUp: AdminAppDeps['acts']['stepUp'];
+  readonly ceremonies: AdminAppDeps['sessions']['ceremonies'];
+  readonly challenges: AdminAppDeps['sessions']['challenges'];
   readonly db: Kysely<unknown>;
   readonly clock: Clock;
 }): AdminAppDeps['governance'] {
-  const { sessions, stepUp, db, clock } = base;
-  return { sessions, stepUp, governance: { unitOfWork: createGovernanceUnitOfWork(db), clock } };
+  const { sessions, stepUp, ceremonies, challenges, db, clock } = base;
+  return {
+    sessions,
+    stepUp,
+    governance: { unitOfWork: createGovernanceUnitOfWork(db), clock },
+    reattachments: {
+      ceremonies,
+      challenges,
+      directory: sessions.directory,
+      passkeys: createMemberPasskeys(db),
+      reattachments: createReattachmentStore(db),
+      unitOfWork: createReattachmentUnitOfWork(db),
+      clock,
+    },
+  };
 }
 
 /**
@@ -93,6 +113,6 @@ export function composeAdminApp(deps: {
         clock,
       },
     },
-    governance: governanceDeps({ sessions, stepUp, db, clock }),
+    governance: governanceDeps({ sessions, stepUp, ceremonies, challenges, db, clock }),
   });
 }

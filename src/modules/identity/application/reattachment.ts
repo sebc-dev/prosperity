@@ -47,6 +47,9 @@ export interface ReattachmentDeps {
   readonly clock: Clock;
 }
 
+/** Ce qu'il faut pour émettre un lien : l'annuaire (rôle de l'admin), la transaction et l'horloge. */
+type IssueLinkDeps = Pick<ReattachmentDeps, 'directory' | 'unitOfWork' | 'clock'>;
+
 /** Qui émet ou révoque un lien : un admin (relu en base) ou la commande de secours (D-13). */
 export type LinkIssuer =
   | { readonly kind: 'member'; readonly actor: Principal }
@@ -63,7 +66,7 @@ export type RedeemReattachmentError = RedeemInvitationError;
 
 const UNUSABLE = { ok: false, error: 'invitation-unusable' } as const;
 
-async function mayAct(deps: ReattachmentDeps, issuer: LinkIssuer): Promise<boolean> {
+async function mayAct(deps: IssueLinkDeps, issuer: LinkIssuer): Promise<boolean> {
   if (issuer.kind === 'cli') {
     return true;
   }
@@ -89,7 +92,7 @@ function originOf(issuer: LinkIssuer): LinkOrigin {
  * transaction que la ligne d'audit `reattachment.issue`.
  */
 export async function issueReattachmentLink(
-  deps: ReattachmentDeps,
+  deps: IssueLinkDeps,
   issuer: LinkIssuer,
   memberId: string,
   input: { readonly purpose: LinkPurpose; readonly hours?: number },

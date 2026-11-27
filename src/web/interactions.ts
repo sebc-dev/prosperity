@@ -4,11 +4,17 @@ import type Provider from 'oidc-provider';
 import { z } from 'zod';
 import {
   checkCode,
+  checkReattachmentCode,
   finishPasskeyLogin,
-  redeemInvitation,
+  parseCode,
+  redeemCodeEnrolment,
   startPasskeyLogin,
 } from '../modules/identity/public.ts';
-import type { InvitationDeps, PasskeyLoginDeps } from '../modules/identity/public.ts';
+import type {
+  InvitationDeps,
+  PasskeyLoginDeps,
+  ReattachmentDeps,
+} from '../modules/identity/public.ts';
 import { parseAssertion } from './assertion-body.ts';
 import type { SafeHtml } from './html.ts';
 import { renderConsentPage } from './pages/consent-page.ts';
@@ -27,6 +33,8 @@ export interface InteractionDeps {
   readonly passkeyLogin: PasskeyLoginDeps;
   /** Services d'invitation : contrôle du code puis consommation à l'enrôlement (D-07). */
   readonly invitations: InvitationDeps;
+  /** Services de rattachement : nouvel appareil et réactivation, par la même saisie de code (D-08, D-12). */
+  readonly reattachments: ReattachmentDeps;
 }
 
 /** Taille maximale d'un code saisi : bien au-dessus d'un `INV-XXXX-XXXX-XXXX-XXXX`, bien en dessous d'un abus. */
@@ -165,8 +173,9 @@ function refuseInvitation(res: Response): void {
 }
 
 /**
- * Contrôle un code d'invitation sans le consommer et rend les options d'enrôlement de la passkey.
- * Le code n'est ni journalisé ni conservé : seul son condensat entre dans le défi émis.
+ * Contrôle un code sans le consommer et rend les options d'enrôlement de la passkey. Le préfixe
+ * analysé aiguille : `ATT` vers le rattachement, tout le reste vers les invitations (qui refusent un
+ * code mal formé). Le code n'est ni journalisé ni conservé : seul son condensat entre dans le défi.
  */
 async function codeCheck(deps: InteractionDeps, req: Request, res: Response): Promise<void> {
   const interaction = await interactionFor(deps, req, res);
@@ -175,7 +184,12 @@ async function codeCheck(deps: InteractionDeps, req: Request, res: Response): Pr
     refuse(res, 400, 'invalid_request');
     return;
   }
-  const checked = await checkCode(deps.invitations, body.data.code);
+  const { code } = body.data;
+  const parsed = parseCode(code);
+  const checked =
+    parsed.ok && parsed.value.kind === 'ATT'
+      ? await checkReattachmentCode(deps.reattachments, code)
+      : await checkCode(deps.invitations, code);
   if (!checked.ok) {
     refuseInvitation(res);
     return;
@@ -184,10 +198,12 @@ async function codeCheck(deps: InteractionDeps, req: Request, res: Response): Pr
 }
 
 /**
- * Vérifie l'enrôlement, consomme l'invitation et crée le membre en une transaction, puis clôt le
- * login du nouveau membre (`remember: false`, D-15). Un défi périmé, une invitation devenue
- * inutilisable et un code concurrent déjà consommé rendent le refus unique ; un enrôlement refusé par
- * le navigateur ou l'authentificateur laisse l'invitation intacte.
+ * Vérifie l'enrôlement, consomme le code en une transaction (invitation : création du membre ;
+ * rattachement : passkey ajoutée au membre existant, réactivé si besoin) selon le flux que porte le
+ * défi, puis clôt le login du
+ * membre (`remember: false`, D-15). Un défi périmé, un code devenu inutilisable et un code concurrent
+ * déjà consommé rendent le refus unique ; un enrôlement refusé par le navigateur ou l'authentificateur
+ * laisse le code intact.
  */
 async function codeRegister(deps: InteractionDeps, req: Request, res: Response): Promise<void> {
   const interaction = await interactionFor(deps, req, res);
@@ -196,7 +212,11 @@ async function codeRegister(deps: InteractionDeps, req: Request, res: Response):
     refuse(res, 400, 'invalid_request');
     return;
   }
-  const outcome = await redeemInvitation(deps.invitations, registration, deps.publicOrigin);
+  const outcome = await redeemCodeEnrolment(
+    { invitations: deps.invitations, reattachments: deps.reattachments },
+    registration,
+    deps.publicOrigin,
+  );
   if (!outcome.ok) {
     if (outcome.error === 'verification-failed') {
       refuse(res, 400, 'registration_failed');
@@ -266,8 +286,8 @@ async function abort(deps: InteractionDeps, req: Request, res: Response): Promis
 
 /**
  * Routes `/interaction/:uid…` (à monter sous `/interaction`) : page de login ou de consentement
- * selon le prompt, options et vérification de la passkey, entrée par invitation (contrôle du code puis
- * enrôlement), consentement, refus. Les réponses des POST
+ * selon le prompt, options et vérification de la passkey, entrée par code (invitation ou rattachement : contrôle
+ * puis enrôlement), consentement, refus. Les réponses des POST
  * sont du JSON `{ redirectTo }` : la page navigue elle-même, un `<form>` suivrait une redirection
  * vers claude.ai que la CSP `form-action 'self'` bloque. Le corps JSON n'est lu que sur ces routes.
  */

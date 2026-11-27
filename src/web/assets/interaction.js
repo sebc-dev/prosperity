@@ -66,8 +66,9 @@
       .then(follow);
   }
 
-  // Entrée par invitation : le code est contrôlé sans être consommé (options d'enrôlement), la passkey
-  // est créée, puis l'enrôlement consomme le code et ouvre la session du nouveau membre.
+  // Entrée par code : le code est contrôlé sans être consommé (options d'enrôlement), la passkey
+  // est créée, puis l'enrôlement consomme le code et ouvre la session du membre (nouveau membre pour
+  // une invitation ; même membre pour un rattachement).
   function redeemInvitation() {
     var field = document.getElementById('invitation-code');
     var code = field && 'value' in field ? String(field.value).trim() : '';
@@ -126,7 +127,7 @@
         error && error.name === 'NotAllowedError'
           ? 'Connexion annulée ou refusée par votre appareil.'
           : error && error.message === 'invitation_unusable'
-            ? 'Ce code est inutilisable : demandez une nouvelle invitation à votre administrateur.'
+            ? 'Ce code est inutilisable : demandez un nouveau code à votre administrateur.'
             : 'Échec : ' + (error && error.message ? error.message : 'erreur inconnue'),
       );
     });

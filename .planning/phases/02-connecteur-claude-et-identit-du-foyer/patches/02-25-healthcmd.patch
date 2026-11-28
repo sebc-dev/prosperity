@@ -1,0 +1,16 @@
+diff --git a/deploy/quadlet/prosperity-app.container b/deploy/quadlet/prosperity-app.container
+index fc96bd8..d626a1f 100644
+--- a/deploy/quadlet/prosperity-app.container
++++ b/deploy/quadlet/prosperity-app.container
+@@ -37,7 +37,10 @@ Secret=prosperity-database-url,type=env,target=PROSPERITY_DATABASE_URL
+ Secret=prosperity-signing-jwks,type=env,target=PROSPERITY_SIGNING_JWKS
+ Secret=prosperity-cookie-keys,type=env,target=PROSPERITY_COOKIE_KEYS
+ Volume=%h/.local/share/prosperity/lego/certificates:/run/prosperity/tls:ro
+-HealthCmd=node -e "fetch('http://127.0.0.1:3001/healthz').then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"
++# Forme tableau JSON, sans shell : avec Podman et Quadlet 5.7, la forme `node -e "…"` perd le guillemet
++# fermant dans `--health-cmd` (« Unterminated quoted string »), le conteneur passe `unhealthy` et
++# `HealthOnFailure=kill` le tuerait. Gabarit de chaîne au lieu de guillemets dans le script.
++HealthCmd=["node","-e","fetch(`http://127.0.0.1:3001/healthz`).then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+ HealthInterval=30s
+ HealthTimeout=10s
+ HealthRetries=3

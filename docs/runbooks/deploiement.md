@@ -130,7 +130,9 @@ Réglages à faire dans le tableau de bord Cloudflare (non versionnables) :
 - Pour l'hôte `<hôte public>`, couper **Rocket Loader**, **Email Obfuscation** et **Auto Minify** (ils
   réécrivent le HTML et cassent la CSP à nonce des pages de connexion). Vérifier aussi le **Browser
   Integrity Check**. Constaté en ligne : Auto Minify n'existe plus dans le tableau de bord (rien à
-  couper) ; Rocket Loader coupé ; Email Obfuscation et Browser Integrity Check restent à confirmer.
+  couper) ; Rocket Loader coupé ; Email Obfuscation coupé ; Browser Integrity Check laissé **actif**, à
+  surveiller dans **Sécurité > Événements** pendant les premières connexions réelles de claude.ai : si des
+  `403` apparaissent sur `/mcp`, `/token` ou `/.well-known/*`, le couper pour l'hôte.
 - **Toujours utiliser HTTPS** (SSL/TLS > Certificats Edge) doit être **activé** pour la zone. Sans lui,
   `http://<hôte public>/…` n'est pas redirigé par Cloudflare et atteint l'app, et le contrôle 10 du
   diagnostic échoue. Avec lui, la requête en clair reçoit un `301` vers `https://` du **même** hôte

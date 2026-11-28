@@ -71,7 +71,7 @@ Réponse humaine : `bfm-off ranges=ok`. Bot Fight Mode est désactivé sur la zo
 - **Bootstrap (humain, depuis un appareil du tailnet) :** la base compte 1 foyer, 1 admin actif, 1 passkey, 1 session d'admin : la connexion d'admin par passkey fonctionne sur l'origine d'administration (le RP ID parent est donc accepté, A14 levée côté enrôlement). Gestionnaire de passkeys : non précisé. Secret de bootstrap et extension supprimés ensuite ; `/bootstrap` répond 404 ; la racine de l'admin répond 303.
 - **Admin injoignable hors tailnet :** le port 8443 n'est lié qu'à l'IP tailnet ; depuis le LAN, `https://<IP LAN>:8443/` expire ; l'enregistrement A d'admin vise une IP tailnet non routable depuis Internet (T-02-54).
 - **Sonde :** moniteur UptimeRobot de type mot-clé sur la PRM publique, mot-clé `authorization_servers`, 5 min, alerte email : créé, `Up` (humain). L'alerte réelle est prouvée au plan 02-26.
-- **Réglages Cloudflare (humain) :** Bot Fight Mode off, Rocket Loader off (Auto Minify n'existe plus), « Toujours utiliser HTTPS » on, Claude autorisé dans les politiques des robots IA, enregistrement d'admin en DNS seul. **À confirmer :** Email Address Obfuscation sur Off et état du Browser Integrity Check.
+- **Réglages Cloudflare (humain) :** Bot Fight Mode off, Rocket Loader off (Auto Minify n'existe plus), « Toujours utiliser HTTPS » on, Claude autorisé dans les politiques des robots IA, enregistrement d'admin en DNS seul. Confirmé ensuite par l'humain : Email Address Obfuscation **Off** ; Browser Integrity Check **On**, laissé tel quel.
 
 ### Tâche 3 : diagnostic de conformité contre l'instance réelle
 
@@ -155,7 +155,7 @@ Aucun nouveau point de surface. T-02-53 (Bot Fight Mode off, plages confirmées,
 
 ## Points ouverts
 
-- Email Address Obfuscation (Off) et Browser Integrity Check : à confirmer par l'humain.
+- Point de surveillance (plan 02-26) : Browser Integrity Check est actif ; pendant les connexions réelles de claude.ai, lire Sécurité > Événements ; en cas de `403` sur `/mcp`, `/token` ou `/.well-known/*`, le couper pour l'hôte (consigné au runbook, § 2).
 - Patch `02-25-healthcmd.patch` à appliquer, puis `health.conf` à retirer de l'hôte.
 - Preuve réelle de l'alerte UptimeRobot et connexion réelle de claude.ai : plans 02-26 et 02-27 ; le diagnostic externe ne prouve pas l'exception Anthropic.
 

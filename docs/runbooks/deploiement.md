@@ -27,6 +27,15 @@ est `prosperity.example`.
 Règle `kfzserver` : l'utilisateur d'exploitation n'entre **jamais** dans le groupe `docker`. Tout passe
 par Podman rootless sous cet utilisateur.
 
+Exécution à distance (écart constaté à la mise en ligne du plan 02-25) : ne pas envoyer un script par
+`ssh <hôte> 'bash -s' < script`. `podman healthcheck run`, `podman exec` et `podman run` lisent l'entrée
+standard et **tronquent le script** en cours de route. Copier le script sur l'hôte puis l'exécuter depuis
+un fichier, et ajouter `</dev/null` à chaque commande Podman qui n'a pas besoin d'entrée.
+
+`reports/deploy/public-origin.txt` (étape 14) est ignoré par git : il peut manquer dans un arbre de travail
+neuf (par exemple l'arbre d'un agent supprimé depuis). Le recréer avec l'origine tranchée au plan 02-02,
+sans slash final, sans en choisir une autre ; ne jamais le committer.
+
 Unités versionnées sous `deploy/` (plan 02-24) :
 
 | Fichier | Rôle |
@@ -46,7 +55,9 @@ Constat à consigner dans le SUMMARY du plan 02-25 (version de Podman, écarts e
 
 1. `podman --version` : **5.0 ou plus**. Quadlet existe depuis 4.4, mais les unités `.pod` et leurs
    extensions n'arrivent qu'en 5.0 ; la pile vise 6.2. En dessous : arrêter et décider (montée de
-   version de Podman) avant d'aller plus loin.
+   version de Podman) avant d'aller plus loin. (Le texte du plan 02-25 dit encore « ≥ 4.4 » : c'est la
+   présente valeur, 5.0, qui fait foi. Constaté en ligne : Podman 5.7.0, paquet d'Ubuntu 26.04, avec les
+   paquets `passt` et `uidmap`.)
 2. `podman info --format '{{.Host.Security.Rootless}}'` doit rendre `true`. `podman info | grep -i -E 'pasta|netavark'`
    : `netavark` est requis pour le réseau nommé du projet.
 3. `loginctl enable-linger "$USER"` puis `loginctl show-user "$USER" -p Linger` : `Linger=yes`. Sans cela, rien ne
@@ -72,13 +83,32 @@ chmod 700 ~/.config/prosperity
 
 Sur `kfzserver` (le binaire `cloudflared` du poste ou le conteneur épinglé, au choix) :
 
-1. `cloudflared tunnel login` (navigateur, zone du domaine).
+1. `cloudflared tunnel login` (navigateur, zone du domaine). Avec le conteneur épinglé, en rootless :
+
+   ```sh
+   mkdir -p ~/.cloudflared
+   podman run --rm --userns keep-id:uid=65532,gid=65532 \
+     -v ~/.cloudflared:/home/nonroot/.cloudflared:Z \
+     docker.io/cloudflare/cloudflared:2026.11.2@sha256:55c7e3e8d89d5e8d20b75a82f3602cbf98e06db406e73e282073cfdc5a9a3af6 \
+     tunnel login </dev/null
+   ```
+
+   Le lien d'autorisation **expire au bout d'environ 8 minutes** (message « Failed to fetch resource »,
+   `cert.pem` jamais écrit) : l'ouvrir aussitôt, quitte à relancer la commande. Repli : télécharger
+   `cert.pem` depuis le tableau de bord Cloudflare et le copier dans `~/.cloudflared/cert.pem` (0600).
 2. `cloudflared tunnel create prosperity` : note `<UUID>` et le fichier `~/.cloudflared/<UUID>.json`
    (les credentials ; **secret**).
 3. `cloudflared tunnel route dns prosperity <hôte public>` : crée le CNAME **proxifié** vers
    `<UUID>.cfargotunnel.com`. Le nom doit être **exactement** celui tranché au plan 02-02 : l'URL du
    connecteur (`https://<hôte public>/mcp`) est figée dans `resource`, dans `aud` des jetons et dans le
    hash `ui.domain`.
+
+   Zone portant déjà un CNAME générique proxifié `*.<domaine>` : le CNAME explicite créé ici passe devant
+   lui, mais **un nom mal saisi retombe en silence sur le générique** (aucune erreur, mauvaise destination).
+   Après chaque création d'enregistrement, contrôler la résolution avec un résolveur public (par exemple
+   `curl -s -H 'accept: application/dns-json' 'https://cloudflare-dns.com/dns-query?name=<nom>&type=A'`)
+   et comparer au résultat attendu : A IPv4 publics Cloudflare pour l'hôte public, IP tailnet pour l'hôte
+   d'admin.
 
 Réglages à faire dans le tableau de bord Cloudflare (non versionnables) :
 
@@ -99,7 +129,16 @@ Réglages à faire dans le tableau de bord Cloudflare (non versionnables) :
     nouvelle plage d'egress casse le connecteur sans signal applicatif.
 - Pour l'hôte `<hôte public>`, couper **Rocket Loader**, **Email Obfuscation** et **Auto Minify** (ils
   réécrivent le HTML et cassent la CSP à nonce des pages de connexion). Vérifier aussi le **Browser
-  Integrity Check**.
+  Integrity Check**. Constaté en ligne : Auto Minify n'existe plus dans le tableau de bord (rien à
+  couper) ; Rocket Loader coupé ; Email Obfuscation coupé ; Browser Integrity Check laissé **actif**, à
+  surveiller dans **Sécurité > Événements** pendant les premières connexions réelles de claude.ai : si des
+  `403` apparaissent sur `/mcp`, `/token` ou `/.well-known/*`, le couper pour l'hôte.
+- **Toujours utiliser HTTPS** (SSL/TLS > Certificats Edge) doit être **activé** pour la zone. Sans lui,
+  `http://<hôte public>/…` n'est pas redirigé par Cloudflare et atteint l'app, et le contrôle 10 du
+  diagnostic échoue. Avec lui, la requête en clair reçoit un `301` vers `https://` du **même** hôte
+  (aucun 3xx inter-hôtes, l'en-tête `Authorization` n'est pas en jeu avant l'authentification).
+- Politiques des robots IA de la zone : autoriser Claude (sinon le robot d'Anthropic peut être bloqué en
+  dehors de Bot Fight Mode).
 - Après chaque changement : consulter **Sécurité > Événements** de Cloudflare pour voir ce qui est
   bloqué ou challengé (403 ou 429 sur `/mcp`, `/token`, `/.well-known/*` = flux cassé). Le diagnostic
   externe ne prouve pas l'exception Anthropic ; seule la connexion réelle de deux comptes claude.ai et ces
@@ -109,7 +148,10 @@ Réglages à faire dans le tableau de bord Cloudflare (non versionnables) :
 
 1. Créer l'enregistrement **A non proxifié** `<hôte d'admin>` (`admin.<hôte public>`) vers `<IP tailnet>`.
    Une IP tailnet dans le DNS public n'est pas routable : l'information est sans portée. Cet hôte ne passe
-   **jamais** par le tunnel (D-11).
+   **jamais** par le tunnel (D-11). Le nom est bien `admin.<hôte public>` (par exemple
+   `admin.prosperity.<domaine>`), **pas** `admin.<domaine>` : le RP ID WebAuthn est l'hôte public et l'hôte
+   d'admin doit en être un sous-domaine. Une zone à CNAME générique proxifié masque l'erreur (voir étape 2) :
+   vérifier par DoH que le nom résout vers l'IP tailnet.
 2. Créer un jeton d'API Cloudflare **limité à la zone** avec `Zone : Zone : Read` et `Zone : DNS : Edit`
    (renouvellement du certificat par DNS-01). Il devient le secret `prosperity-cloudflare-dns-token`.
 
@@ -143,14 +185,23 @@ Fichiers d'environnement (0600, `chmod 600`) :
   locale partagée, rien n'est publié (il n'y a donc **pas** besoin de `PROSPERITY_PUBLIC_LISTEN=0.0.0.0:3000`,
   qui ne servirait qu'avec un `PublishPort`).
 - `~/.config/prosperity/tunnel.env` : `PROSPERITY_TUNNEL_ID=<UUID>`.
-- `~/.config/prosperity/lego.env` : trois lignes, `LEGO_DOMAINS=<hôte d'admin>`, `LEGO_EMAIL=<email ACME>` et
-  `LEGO_ACCEPT_TOS=true`.
+- `~/.config/prosperity/lego.env` : quatre lignes, `LEGO_DOMAINS=<hôte d'admin>`, `LEGO_EMAIL=<email ACME>`,
+  `LEGO_ACCEPT_TOS=true` et `LEGO_DNS_RESOLVERS=1.1.1.1:53,1.0.0.1:53`. Cette dernière est nécessaire :
+  la vérification de propagation DNS-01 faite par défaut à travers le résolveur du conteneur rootless
+  (`pasta`, 169.254.1.1, qui relaie vers le résolveur de l'hôte ou du LAN) a rendu `NXDOMAIN` pour le
+  défi fraîchement créé et fait échouer l'émission.
 
 Configuration du tunnel (publique, sans hostname) : copier le fichier généré du dépôt.
 
 ```sh
 install -m 0644 deploy/cloudflared/config.yml ~/.config/prosperity/cloudflared/config.yml
+chmod 0755 ~/.config/prosperity/cloudflared
 ```
+
+`cloudflared` tourne sous l'uid 65532 de son image : le dossier `~/.config/prosperity/cloudflared` doit
+rester **traversable** (0755) ; `config.yml` est public (sans hostname ni identifiant). Les fichiers
+secrets restent en 0600 (`env`, `tunnel.env`, `lego.env`). Si le tunnel ne démarre pas pour une raison de
+droits, vérifier d'abord ce dossier.
 
 ## 5. Image de l'app
 
@@ -201,7 +252,7 @@ ls -l ~/.local/share/prosperity/lego/certificates/
 ```
 
 Attendu : `admin.crt` et `admin.key` (la clé en 0600). Les noms viennent de `LEGO_CERT_NAME=admin` avec
-`lego` v5 ; **s'ils diffèrent, corriger le dossier monté et les deux variables
+`lego` v5 ; **confirmé en ligne avec `lego` v5.6.0** (l'hypothèse « à constater » est levée) ; **s'ils diffèrent, corriger le dossier monté et les deux variables
 `PROSPERITY_ADMIN_TLS_*_FILE` dans `deploy/quadlet/prosperity-app.container`** (un nouveau patch humain,
 `deploy/**` est protégé) avant de continuer. Le service envoie ensuite `SIGHUP` à l'app : « échec ignoré » est
 normal tant que l'app ne tourne pas.
@@ -272,6 +323,34 @@ podman healthcheck run prosperity-app && echo sain
 podman exec prosperity-app node -e "fetch('http://127.0.0.1:3001/healthz').then((r)=>console.log(r.status))"   # 200
 podman ps --format '{{.Names}} {{.Ports}}'   # seul le pod publie <IP tailnet>:8443
 ```
+
+Pour (re)démarrer app et tunnel, toujours nommer **les deux** services : `systemctl --user restart
+prosperity-app.service` seul a arrêté le pod et échoué avec « A dependency job … failed », sans relancer le
+tunnel. Si cela arrive, `systemctl --user start prosperity-app.service prosperity-cloudflared.service` (ou
+un redémarrage de l'unité du pod) remet tout en route. La même précaution vaut pour les `restart` des
+étapes 10, 11 et 15.
+
+**Écart connu : `HealthCmd` sous Podman et Quadlet 5.7.** La commande de santé de
+`deploy/quadlet/prosperity-app.container` (forme `node -e "…"`) est transcrite par le générateur en
+`--health-cmd` **sans le guillemet fermant** : le conteneur échoue avec `/bin/sh: Unterminated quoted
+string`, passe `unhealthy`, et `HealthOnFailure=kill` tuerait l'app en boucle. Contournement posé sur
+`kfzserver` (extension hors dépôt, forme tableau JSON sans shell, gabarit de chaîne à la place des
+guillemets) :
+
+```sh
+mkdir -p ~/.config/containers/systemd/prosperity-app.container.d
+cat > ~/.config/containers/systemd/prosperity-app.container.d/health.conf <<'EOF'
+[Container]
+HealthCmd=["node","-e","fetch(`http://127.0.0.1:3001/healthz`).then((r)=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+EOF
+systemctl --user daemon-reload
+systemctl --user start prosperity-app.service prosperity-cloudflared.service
+podman healthcheck run prosperity-app </dev/null && echo sain
+```
+
+Le correctif durable est un patch humain de `deploy/quadlet/prosperity-app.container` (plan 02-25,
+`patches/02-25-healthcmd.patch`) ; une fois appliqué, l'image rebâtie et les unités recopiées, supprimer
+`health.conf`.
 
 `/healthz` est interne (`127.0.0.1:3001`, jamais publié ni routé) : la sonde passe par `HealthCmd` ou
 `podman exec`. Contrôle de l'ingress dans l'image épinglée du tunnel :

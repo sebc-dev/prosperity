@@ -3,11 +3,11 @@ gsd_state_version: "1.0"
 current_phase: 02
 current_phase_name: Connecteur Claude et identité du foyer
 status: executing
-stopped_at: Phase 2 context gathered
-last_updated: "2026-11-27T20:41:06.175Z"
+stopped_at: "02-25 en pause : tunnel cloudflared à autoriser (voir 02-25-REPRISE.md)"
+last_updated: "2026-11-28T12:33:33.694Z"
 last_activity: 2026-11-26
 last_activity_desc: Phase 02 execution started
-state_head: 8fdb0fe4fb3d765f1d84cfa500235e8da6a3a44e
+state_head: be710c9c84bb87c90d9e7c40e1a370de697aaeb6
 progress:
   total_phases: 9
   completed_phases: 1
@@ -92,6 +92,6 @@ Items acknowledged and deferred at milestone close, most recent first:
 
 ## Session Continuity
 
-Last session: 2026-11-25T19:59:59.131Z
-Stopped at: Phase 2 context gathered
-Resume file: .planning/phases/02-connecteur-claude-et-identit-du-foyer/02-CONTEXT.md
+Last session: 2026-11-28T12:33:33.491Z
+Stopped at: 02-25 en pause : tunnel cloudflared à autoriser (voir 02-25-REPRISE.md)
+Resume file: .planning/phases/02-connecteur-claude-et-identit-du-foyer/02-25-REPRISE.md

@@ -9,4 +9,5 @@ allowBuilds:
   protobufjs: false
   ssh2: false
 overrides:
+  'cross-spawn@<7.1.1': 7.1.2
   'minimatch@>=11': 10.2.6
